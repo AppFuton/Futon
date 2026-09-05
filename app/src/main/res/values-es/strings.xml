@@ -883,4 +883,7 @@
     <string name="data_removal">Eliminación de datos</string>
     <string name="privacy">Privacidad</string>
     <string name="download_default_directory">Directorio predeterminado para descargar manga</string>
+    <string name="manga">Manga</string>
+    <string name="queue_all_unread_from_favorites">Descargas mangas favoritos sin leer</string>
+    <string name="tags_blacklist_summary">Excluir mangas que contengan estas etiquetas de las listas y búsquedas</string>
 </resources>
