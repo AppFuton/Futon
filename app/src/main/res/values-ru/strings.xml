@@ -1014,4 +1014,13 @@
     <string name="about_onboarding_summary">Узнайте, как пользоваться Futon, двумя режимами и расширениями источников</string>
     <string name="spotlight_switcher_tag">Используйте это для переключения между мангой и ранобэ</string>
     <string name="spotlight_switcher_got_it">Понятно</string>
+    <string name="theme_name_custom">Пользовательская</string>
+    <string name="custom_themes">Пользовательские темы</string>
+    <string name="custom_themes_none">Пользовательские темы не импортированы</string>
+    <string name="custom_theme_import">Импортировать файл темы</string>
+    <string name="custom_theme_import_summary">Импорт JSON-темы Material 3, совместимой с Idle Fantasy</string>
+    <string name="custom_theme_imported">Тема импортирована и применена</string>
+    <string name="custom_theme_import_failed">Не удалось импортировать этот файл темы</string>
+    <string name="custom_theme_delete">Удалить выбранную тему</string>
+    <string name="custom_theme_delete_confirm">Удалить «%1$s»?</string>
 </resources>
