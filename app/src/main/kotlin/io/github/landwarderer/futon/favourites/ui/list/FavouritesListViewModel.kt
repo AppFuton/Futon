@@ -60,7 +60,7 @@ class FavouritesListViewModel @Inject constructor(
 	quickFilterFactory: FavoritesListQuickFilter.Factory,
 	private val screenSearchQuery: ScreenSearchQuery,
 	private val sourceSearchFilter: SourceSearchFilter,
-	private val settings: AppSettings,
+	settings: AppSettings,
 	mangaDataRepository: MangaDataRepository,
 	@LocalStorageChanges localStorageChanges: SharedFlow<LocalManga?>,
 ) : MangaListViewModel(settings, mangaDataRepository, localStorageChanges), QuickFilterListener {
@@ -95,7 +95,7 @@ class FavouritesListViewModel @Inject constructor(
 	) { list, filters, mode, _, appMode ->
 		val isNovel = appMode.isNovel
 		val filteredList = list.filter { it.isNovel == isNovel }
-		filteredList.mapList(mode, filters)
+		filteredList.mapList(mode, filters, isNovel)
 	}.distinctUntilChanged().onEach {
 		isPaginationReady.set(true)
 	}.catch {
@@ -163,16 +163,20 @@ class FavouritesListViewModel @Inject constructor(
 		}
 	}
 
-	private suspend fun List<Manga>.mapList(mode: ListMode, filters: Set<ListFilterOption>): List<ListModel> {
+	private suspend fun List<Manga>.mapList(
+		mode: ListMode,
+		filters: Set<ListFilterOption>,
+		isNovel: Boolean,
+	): List<ListModel> {
 		if (isEmpty()) {
 			// A text filter counts as a filter: the "no favourites yet" copy would otherwise suggest the
 			// list is empty rather than that nothing matched.
 			val hasFilters = filters.isNotEmpty() ||
 				screenSearchQuery.query(SearchSuggestionScope.FAVOURITES).value.isNotEmpty()
 			return if (!hasFilters) {
-				listOf(getEmptyState(hasFilters = false))
+				listOf(getEmptyState(hasFilters = false, isNovel = isNovel))
 			} else {
-				listOfNotNull(quickFilter.filterItem(filters), getEmptyState(hasFilters = true))
+				listOfNotNull(quickFilter.filterItem(filters), getEmptyState(hasFilters = true, isNovel = isNovel))
 			}
 		}
 		val pinnedIds = repository.getPinnedIds(categoryId)
@@ -202,14 +206,14 @@ class FavouritesListViewModel @Inject constructor(
 		}.flattenLatest()
 	}
 
-	private fun getEmptyState(hasFilters: Boolean) = if (hasFilters) {
+	private fun getEmptyState(hasFilters: Boolean, isNovel: Boolean) = if (hasFilters) {
 		EmptyState(
 			icon = R.drawable.ic_empty_favourites,
 			textPrimary = R.string.nothing_found,
 			textSecondary = R.string.text_empty_holder_secondary_filtered,
 			actionStringRes = R.string.reset_filter,
 		)
-	} else if (settings.appMode.isNovel) {
+	} else if (isNovel) {
 		EmptyState(
 			icon = R.drawable.ic_empty_favourites,
 			textPrimary = R.string.novel_favourites_empty_title,

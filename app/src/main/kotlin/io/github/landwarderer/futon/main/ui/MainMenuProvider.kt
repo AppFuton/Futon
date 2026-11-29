@@ -31,9 +31,7 @@ class MainMenuProvider(
 
 	override fun onMenuItemSelected(menuItem: MenuItem): Boolean = when (menuItem.itemId) {
 		R.id.action_app_mode -> {
-			if (!viewModel.isModeSwitcherDisabled.value) {
-				viewModel.toggleAppMode()
-			}
+			viewModel.toggleAppMode()
 			true
 		}
 

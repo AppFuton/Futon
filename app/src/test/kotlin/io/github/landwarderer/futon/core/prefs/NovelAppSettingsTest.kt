@@ -11,7 +11,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.any
 import org.mockito.Mockito.anyBoolean
-import org.mockito.Mockito.anyInt
 import org.mockito.Mockito.anySet
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -76,48 +75,63 @@ class NovelAppSettingsTest {
 	}
 
 	@Test
-	fun testCheckAppUpdateResetsAppModeToMangaWhenVersionIncreases() {
+	fun testCheckAppUpdateResetsAppModeToMangaWhenMigrationNotDone() {
 		val editor = mock(SharedPreferences.Editor::class.java)
 		`when`(sharedPreferences.edit()).thenReturn(editor)
-		`when`(editor.putInt(any(), anyInt())).thenReturn(editor)
+		`when`(editor.putBoolean(any(), anyBoolean())).thenReturn(editor)
 		`when`(editor.putString(any(), any())).thenReturn(editor)
-		`when`(sharedPreferences.getInt(AppSettings.KEY_LAST_APP_VERSION, 0)).thenReturn(100)
+		`when`(sharedPreferences.getBoolean(AppSettings.KEY_MODE_RESET_MIGRATION_DONE, false)).thenReturn(false)
 		`when`(sharedPreferences.getBoolean(AppSettings.KEY_DISABLE_MODE_SWITCHER, false)).thenReturn(false)
-		`when`(sharedPreferences.getString(AppSettings.KEY_APP_MODE, null)).thenReturn(AppMode.NOVEL.name)
 
 		val settings = AppSettings(context, sharedPreferences)
-		settings.checkAppUpdate(101)
+		settings.checkAppUpdate()
 
 		verify(editor).putString(AppSettings.KEY_APP_MODE, AppMode.MANGA.name)
-		verify(editor).putInt(AppSettings.KEY_LAST_APP_VERSION, 101)
+		verify(editor).putBoolean(AppSettings.KEY_MODE_RESET_MIGRATION_DONE, true)
+		verify(editor).apply()
 	}
 
 	@Test
 	fun testCheckAppUpdatePreservesNovelModeWhenSwitcherDisabled() {
 		val editor = mock(SharedPreferences.Editor::class.java)
 		`when`(sharedPreferences.edit()).thenReturn(editor)
-		`when`(editor.putInt(any(), anyInt())).thenReturn(editor)
-		`when`(sharedPreferences.getInt(AppSettings.KEY_LAST_APP_VERSION, 0)).thenReturn(100)
+		`when`(editor.putBoolean(any(), anyBoolean())).thenReturn(editor)
+		`when`(sharedPreferences.getBoolean(AppSettings.KEY_MODE_RESET_MIGRATION_DONE, false)).thenReturn(false)
 		`when`(sharedPreferences.getBoolean(AppSettings.KEY_DISABLE_MODE_SWITCHER, false)).thenReturn(true)
 
 		val settings = AppSettings(context, sharedPreferences)
-		settings.checkAppUpdate(101)
+		settings.checkAppUpdate()
 
 		verify(editor, never()).putString(AppSettings.KEY_APP_MODE, AppMode.MANGA.name)
-		verify(editor).putInt(AppSettings.KEY_LAST_APP_VERSION, 101)
+		verify(editor).putBoolean(AppSettings.KEY_MODE_RESET_MIGRATION_DONE, true)
+		verify(editor).apply()
 	}
 
 	@Test
-	fun testCheckAppUpdateDoesNotChangeModeWhenVersionSame() {
+	fun testCheckAppUpdateDoesNothingWhenMigrationAlreadyDone() {
 		val editor = mock(SharedPreferences.Editor::class.java)
 		`when`(sharedPreferences.edit()).thenReturn(editor)
-		`when`(sharedPreferences.getInt(AppSettings.KEY_LAST_APP_VERSION, 0)).thenReturn(100)
+		`when`(sharedPreferences.getBoolean(AppSettings.KEY_MODE_RESET_MIGRATION_DONE, false)).thenReturn(true)
 
 		val settings = AppSettings(context, sharedPreferences)
-		settings.checkAppUpdate(100)
+		settings.checkAppUpdate()
 
-		verify(editor, never()).putString(any(), any())
-		verify(editor, never()).putInt(any(), anyInt())
+		verify(sharedPreferences, never()).edit()
+	}
+
+	@Test
+	fun testModeResetMigrationDonePreference() {
+		val editor = mock(SharedPreferences.Editor::class.java)
+		`when`(sharedPreferences.edit()).thenReturn(editor)
+		`when`(editor.putBoolean(any(), anyBoolean())).thenReturn(editor)
+		`when`(sharedPreferences.getBoolean(AppSettings.KEY_MODE_RESET_MIGRATION_DONE, false)).thenReturn(true)
+
+		val settings = AppSettings(context, sharedPreferences)
+		assertTrue(settings.isModeResetMigrationDone)
+
+		settings.isModeResetMigrationDone = false
+		verify(editor).putBoolean(AppSettings.KEY_MODE_RESET_MIGRATION_DONE, false)
+		verify(editor).apply()
 	}
 
 	@Test

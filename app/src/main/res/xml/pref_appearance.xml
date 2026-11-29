@@ -124,7 +124,7 @@
             android:entries="@array/app_modes"
             android:entryValues="@array/values_app_modes"
             android:key="app_mode"
-            android:title="@string/default_mode"
+            android:title="@string/app_mode"
             app:useSimpleSummaryProvider="true" />
 
         <MultiSelectListPreference

@@ -77,16 +77,18 @@ class AppSettings internal constructor(
 	fun observeIsModeSwitcherDisabled(): Flow<Boolean> =
 		observeAsFlow(KEY_DISABLE_MODE_SWITCHER) { isModeSwitcherDisabled }
 
-	var lastAppVersion: Int
-		get() = prefs.getInt(KEY_LAST_APP_VERSION, 0)
-		set(value) = prefs.edit { putInt(KEY_LAST_APP_VERSION, value) }
+	var isModeResetMigrationDone: Boolean
+		get() = prefs.getBoolean(KEY_MODE_RESET_MIGRATION_DONE, false)
+		set(value) = prefs.edit { putBoolean(KEY_MODE_RESET_MIGRATION_DONE, value) }
 
-	fun checkAppUpdate(currentVersionCode: Int) {
-		if (lastAppVersion < currentVersionCode) {
-			if (!isModeSwitcherDisabled) {
-				appMode = AppMode.MANGA
+	fun checkAppUpdate() {
+		if (!isModeResetMigrationDone) {
+			prefs.edit {
+				if (!isModeSwitcherDisabled) {
+					putEnumValue(KEY_APP_MODE, AppMode.MANGA)
+				}
+				putBoolean(KEY_MODE_RESET_MIGRATION_DONE, true)
 			}
-			lastAppVersion = currentVersionCode
 		}
 	}
 
@@ -1136,7 +1138,7 @@ class AppSettings internal constructor(
 		const val CURRENT_ONBOARDING_VERSION = 1
 		const val KEY_MODE_SWITCHER_SPOTLIGHT_SHOWN = "mode_switcher_spotlight_shown"
 		const val KEY_DISABLE_MODE_SWITCHER = "disable_mode_switcher"
-		const val KEY_LAST_APP_VERSION = "last_app_version"
+		const val KEY_MODE_RESET_MIGRATION_DONE = "mode_reset_migration_done"
 		const val KEY_ABOUT_ONBOARDING = "about_onboarding"
 		const val KEY_SOURCES_ENABLED_ALL = "sources_enabled_all"
 		const val KEY_ACTIVE_SOURCE_PRESET = "active_source_preset"

@@ -107,7 +107,7 @@ class HistoryListViewModel @Inject constructor(
 		settings.observeAppMode(),
 	) { list, appMode ->
 		val isNovel = appMode.isNovel
-		list.filter { it.manga.isNovel == isNovel }
+		list.filter { it.manga.isNovel == isNovel } to isNovel
 	}
 
 	override val content = combine(
@@ -116,8 +116,8 @@ class HistoryListViewModel @Inject constructor(
 		isGroupingEnabled,
 		observeListModeWithTriggers(),
 		settings.observeAsFlow(AppSettings.KEY_INCOGNITO_MODE) { isIncognitoModeEnabled },
-	) { filters, list, grouped, mode, incognito ->
-		mapList(list, grouped, mode, filters, incognito)
+	) { filters, (list, isNovel), grouped, mode, incognito ->
+		mapList(list, grouped, mode, filters, incognito, isNovel)
 	}.distinctUntilChanged().onEach {
 		isPaginationReady.set(true)
 	}.catch { e ->
@@ -191,6 +191,7 @@ class HistoryListViewModel @Inject constructor(
 		mode: ListMode,
 		filters: Set<ListFilterOption>,
 		isIncognito: Boolean,
+		isNovel: Boolean,
 	): List<ListModel> {
 		if (list.isEmpty()) {
 			// A text filter counts as a filter: showing "what you read will appear here" to someone who
@@ -198,9 +199,9 @@ class HistoryListViewModel @Inject constructor(
 			val hasFilters = filters.isNotEmpty() ||
 				screenSearchQuery.query(SearchSuggestionScope.HISTORY).value.isNotEmpty()
 			return if (!hasFilters) {
-				listOf(getEmptyState(hasFilters = false))
+				listOf(getEmptyState(hasFilters = false, isNovel = isNovel))
 			} else {
-				listOfNotNull(quickFilter.filterItem(filters), getEmptyState(hasFilters = true))
+				listOfNotNull(quickFilter.filterItem(filters), getEmptyState(hasFilters = true, isNovel = isNovel))
 			}
 		}
 		val result = ArrayList<ListModel>((if (grouped) (list.size * 1.4).toInt() else list.size) + 2)
@@ -230,7 +231,7 @@ class HistoryListViewModel @Inject constructor(
 			result += mangaListMapper.toListModel(manga, mode)
 		}
 		if (filters.isNotEmpty() && isEmpty) {
-			result += getEmptyState(hasFilters = true)
+			result += getEmptyState(hasFilters = true, isNovel = isNovel)
 		}
 		return result
 	}
@@ -264,14 +265,14 @@ class HistoryListViewModel @Inject constructor(
 		ListSortOrder.RATING -> null
 	}
 
-	private fun getEmptyState(hasFilters: Boolean) = if (hasFilters) {
+	private fun getEmptyState(hasFilters: Boolean, isNovel: Boolean) = if (hasFilters) {
 		EmptyState(
 			icon = R.drawable.ic_empty_history,
 			textPrimary = R.string.nothing_found,
 			textSecondary = R.string.text_empty_holder_secondary_filtered,
 			actionStringRes = R.string.reset_filter,
 		)
-	} else if (settings.appMode.isNovel) {
+	} else if (isNovel) {
 		EmptyState(
 			icon = R.drawable.ic_empty_history,
 			textPrimary = R.string.novel_history_empty_title,
