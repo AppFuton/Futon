@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import io.github.landwarderer.futon.core.db.MangaDatabase
 import io.github.landwarderer.futon.core.model.getPreferredBranch
 import io.github.landwarderer.futon.core.model.isLocal
+import io.github.landwarderer.futon.core.model.isNovel
 import io.github.landwarderer.futon.core.os.NetworkState
 import io.github.landwarderer.futon.core.parser.MangaRepository
 import io.github.landwarderer.futon.history.data.HistoryEntity
@@ -49,12 +50,18 @@ class ProgressUpdateUseCase @Inject constructor(
 			return PROGRESS_NONE
 		}
 		val chapterIndex = chapters.indexOfFirst { x -> x.id == history.chapterId }
-		val pagesCount = chapterRepo.getPages(chapter).size
-		if (pagesCount == 0) {
-			return PROGRESS_NONE
-		}
-		val pagePercent = (history.page + 1) / pagesCount.toFloat()
 		val ppc = 1f / chaptersCount
+		val pagePercent = if (details.isNovel) {
+			// For novels the intra-chapter position is stored as scroll (0..100 int).
+			// Avoid an expensive getPages() network call; derive directly from scroll.
+			(history.scroll / 100f).coerceIn(0f, 1f)
+		} else {
+			val pagesCount = chapterRepo.getPages(chapter).size
+			if (pagesCount == 0) {
+				return PROGRESS_NONE
+			}
+			(history.page + 1) / pagesCount.toFloat()
+		}
 		val result = ppc * chapterIndex + ppc * pagePercent
 		// history.chaptersCount is the chapter count at the reader's last save: smart resume relies on it
 		// to tell that the saved chapter was the latest one, so only the reader may change it.
