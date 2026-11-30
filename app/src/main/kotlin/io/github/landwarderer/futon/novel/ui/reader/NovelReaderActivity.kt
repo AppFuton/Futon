@@ -59,6 +59,8 @@ class NovelReaderActivity :
 	@Volatile
 	private var defaultUserAgent: String? = null
 
+	private var pendingScrollPercent: Float = -1f
+
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		setContentView(ActivityNovelReaderBinding.inflate(layoutInflater))
@@ -121,6 +123,28 @@ class NovelReaderActivity :
 		viewBinding.webView.addJavascriptInterface(bridge, "AndroidNovelBridge")
 
 		viewBinding.webView.webViewClient = object : WebViewClient() {
+			override fun onPageFinished(view: WebView?, url: String?) {
+				super.onPageFinished(view, url)
+				val scrollPercent = pendingScrollPercent
+				if (scrollPercent >= 0f) {
+					pendingScrollPercent = -1f
+					// Guard against font/layout not yet settled: rAF + 100 ms fallback
+					view?.evaluateJavascript(
+						"""
+						(function() {
+							var p = $scrollPercent;
+							function doScroll() { scrollToPercent(p); }
+							requestAnimationFrame(function() {
+								doScroll();
+								setTimeout(doScroll, 100);
+							});
+						})();
+						""".trimIndent(),
+						null,
+					)
+				}
+			}
+
 			override fun shouldInterceptRequest(
 				view: WebView?,
 				request: WebResourceRequest?,
@@ -188,6 +212,12 @@ class NovelReaderActivity :
 
 		viewModel.isReadingLoading.observe(this) { loading ->
 			viewBinding.progressBar.isVisible = loading
+		}
+
+		viewModel.initialScrollPercent.observe(this) { percent ->
+			if (percent >= 0f) {
+				pendingScrollPercent = percent
+			}
 		}
 
 		viewModel.chapterContent.observe(this) { html ->

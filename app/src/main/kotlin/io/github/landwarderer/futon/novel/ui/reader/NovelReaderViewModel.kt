@@ -61,6 +61,10 @@ class NovelReaderViewModel @Inject constructor(
 	private val _scrollProgress = MutableStateFlow(0f)
 	val scrollProgress: StateFlow<Float> = _scrollProgress.asStateFlow()
 
+	// Emits the intra-chapter scroll (0..1) to restore on initial chapter load; -1 means no restore.
+	private val _initialScrollPercent = MutableStateFlow(-1f)
+	val initialScrollPercent: StateFlow<Float> = _initialScrollPercent.asStateFlow()
+
 	private val _isPdf = MutableStateFlow(false)
 	val isPdf: StateFlow<Boolean> = _isPdf.asStateFlow()
 
@@ -146,16 +150,23 @@ class NovelReaderViewModel @Inject constructor(
 
 				// Determine start chapter
 				val targetChapterId = initialState?.chapterId
-				val startIdx = if (targetChapterId != null) {
-					chapterList.indexOfFirst { it.id == targetChapterId }.coerceAtLeast(0)
+				val startIdx: Int
+				val savedScrollPercent: Float
+				if (targetChapterId != null) {
+					startIdx = chapterList.indexOfFirst { it.id == targetChapterId }.coerceAtLeast(0)
+					savedScrollPercent = -1f
 				} else {
 					val lastHistory = historyRepository.getOne(current)
 					if (lastHistory != null) {
-						chapterList.indexOfFirst { it.id == lastHistory.chapterId }.coerceAtLeast(0)
+						startIdx = chapterList.indexOfFirst { it.id == lastHistory.chapterId }.coerceAtLeast(0)
+						// scroll is stored as 0..100 int; convert to 0..1 float for JS
+						savedScrollPercent = (lastHistory.scroll / 100f).coerceIn(0f, 1f)
 					} else {
-						0
+						startIdx = 0
+						savedScrollPercent = -1f
 					}
 				}
+				_initialScrollPercent.value = savedScrollPercent
 
 				if (chapterList.isNotEmpty()) {
 					loadChapterAtIndex(startIdx)
@@ -187,7 +198,6 @@ class NovelReaderViewModel @Inject constructor(
 				} else {
 					_chapterContent.value = content
 				}
-				saveReadingProgress(0f)
 			} catch (e: Exception) {
 				e.printStackTraceDebug()
 				_chapterContent.value = "<div style='padding: 32px; text-align: center;'><p>Error loading chapter.</p></div>"
@@ -215,7 +225,6 @@ class NovelReaderViewModel @Inject constructor(
 					_currentChapterIndex.value = nextIdx
 					_currentChapter.value = nextChapter
 					onChapterAppended.call(Pair(nextChapter.title.orEmpty(), html))
-					saveReadingProgress(0f)
 				}
 			} catch (e: Exception) {
 				e.printStackTraceDebug()
@@ -261,12 +270,22 @@ class NovelReaderViewModel @Inject constructor(
 		val chap = _currentChapter.value ?: return
 		viewModelScope.launch(Dispatchers.IO) {
 			val chaps = _chapters.value
+			val chaptersCount = chaps.size
+			// percent here is the intra-chapter scroll (0..1).
+			// HistoryEntity.percent must be overall series progress: ppc * chapterIndex + ppc * intraScroll.
+			val chapterIndex = _currentChapterIndex.value
+			val overallPercent = if (chaptersCount > 0) {
+				val ppc = 1f / chaptersCount
+				(ppc * chapterIndex + ppc * percent).coerceIn(0f, 1f)
+			} else {
+				0f
+			}
 			historyRepository.addOrUpdate(
 				manga = cur.copy(chapters = chaps),
 				chapterId = chap.id,
-				page = _currentChapterIndex.value,
+				page = chapterIndex,
 				scroll = (percent * 100).toInt(),
-				percent = percent,
+				percent = overallPercent,
 				force = false,
 			)
 		}
