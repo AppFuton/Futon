@@ -27,4 +27,13 @@
     <plurals name="minutes">
         <item quantity="other">%1$d 分钟</item>
     </plurals>
+    <plurals name="pages">
+        <item quantity="other">%1$d 页</item>
+    </plurals>
+    <plurals name="sources_count">
+        <item quantity="other">%1$d 个来源</item>
+    </plurals>
+    <plurals name="search_results_count">
+        <item quantity="other">%1$d 个结果</item>
+    </plurals>
 </resources>
