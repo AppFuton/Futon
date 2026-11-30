@@ -5,7 +5,9 @@ import io.github.landwarderer.futon.core.model.MangaSource
 import io.github.landwarderer.futon.core.parser.MangaLoaderContextImpl
 import io.github.landwarderer.futon.core.parser.MangaRepository
 import io.github.landwarderer.futon.core.parser.ParserMangaRepository
+import io.github.landwarderer.futon.core.prefs.SourceSettings
 import io.github.landwarderer.futon.core.util.ext.printStackTraceDebug
+import io.github.landwarderer.futon.novel.data.source.NovelParserSource
 import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.Interceptor.Chain
@@ -42,15 +44,20 @@ class CommonHeadersInterceptor @Inject constructor(
 		}
 		// Deliberately overrides the parser's agent: a cf_clearance cookie is only honoured for the
 		// exact User-Agent it was issued to. See SourceSettings.cloudFlareUserAgent.
-		repository?.getConfig()?.cloudFlareUserAgent?.let {
+		val sourceSettings = (repository?.getConfig() as? SourceSettings)
+			?: source?.let { runCatching { mangaLoaderContextLazy.get().getConfig(it) as? SourceSettings }.getOrNull() }
+		sourceSettings?.cloudFlareUserAgent?.let {
 			headersBuilder.trySet(CommonHeaders.USER_AGENT, it)
 		}
 		if (headersBuilder[CommonHeaders.USER_AGENT] == null) {
 			headersBuilder[CommonHeaders.USER_AGENT] = mangaLoaderContextLazy.get().getDefaultUserAgent()
 		}
-		if (headersBuilder[CommonHeaders.REFERER] == null && repository != null) {
-			val idn = IDN.toASCII(repository.domain)
-			headersBuilder.trySet(CommonHeaders.REFERER, "https://$idn/")
+		if (headersBuilder[CommonHeaders.REFERER] == null) {
+			val domain = repository?.domain ?: (source as? NovelParserSource)?.domain
+			if (domain != null) {
+				val idn = IDN.toASCII(domain)
+				headersBuilder.trySet(CommonHeaders.REFERER, "https://$idn/")
+			}
 		}
 		val newRequest = request.newBuilder().headers(headersBuilder.build()).build()
 		return repository?.interceptSafe(ProxyChain(chain, newRequest)) ?: chain.proceed(newRequest)

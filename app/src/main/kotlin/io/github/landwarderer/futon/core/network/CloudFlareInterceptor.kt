@@ -30,14 +30,22 @@ class CloudFlareInterceptor : Interceptor {
                 val bodyString = String(bodyBytes, Charsets.UTF_8)
 
                 when {
-                    // Check for common Cloudflare challenge indicators
+                    // Check for common Cloudflare / challenge indicators
                     bodyString.contains("cf-challenge") ||
                         bodyString.contains("ray_id") ||
-                        bodyString.contains("jschl_vc") -> {
+                        bodyString.contains("jschl_vc") ||
+                        bodyString.contains("Just a moment", ignoreCase = true) ||
+                        bodyString.contains("browser_check") ||
+                        bodyString.contains("vb_challenge") ||
+                        bodyString.contains("custom_captcha") ||
+                        bodyString.contains("challenge-platform") ||
+                        bodyString.contains("__cf_chl") ||
+                        bodyString.contains("turnstile") -> {
                         CloudFlareHelper.PROTECTION_CAPTCHA
                     }
                     // Check for access denied/blocked
-                    bodyString.contains("cf-error-details") -> {
+                    bodyString.contains("cf-error-details") ||
+                        bodyString.contains("blocked_why_headline") -> {
                         CloudFlareHelper.PROTECTION_BLOCKED
                     }
 
@@ -63,12 +71,38 @@ class CloudFlareInterceptor : Interceptor {
                 detected
             } else if (response.code == 403 || response.code == 503) {
                 val cfMitigated = response.header("cf-mitigated")
-                val server = response.header("server")
-                val isCf = response.header("cf-ray") != null || server?.contains("cloudflare", ignoreCase = true) == true
-                if (isCf && cfMitigated?.contains("challenge", ignoreCase = true) == true) {
+                val server = response.header("server").orEmpty()
+                val isCf = response.header("cf-ray") != null || server.contains("cloudflare", ignoreCase = true)
+                val isDdosGuard = server.contains("ddos-guard", ignoreCase = true)
+
+                if (isDdosGuard || (isCf && cfMitigated?.contains("challenge", ignoreCase = true) == true)) {
                     CloudFlareHelper.PROTECTION_CAPTCHA
                 } else {
-                    CloudFlareHelper.PROTECTION_NOT_DETECTED
+                    val peekString = try {
+                        val bodyBytes = response.peekBody(2048).bytes()
+                        String(bodyBytes, Charsets.UTF_8)
+                    } catch (e: Exception) {
+                        null
+                    }
+
+                    when {
+                        peekString == null -> CloudFlareHelper.PROTECTION_NOT_DETECTED
+                        peekString.contains("blocked_why_headline", ignoreCase = true) ||
+                            peekString.contains("cf-error-details", ignoreCase = true) -> {
+                            CloudFlareHelper.PROTECTION_BLOCKED
+                        }
+                        peekString.contains("Just a moment", ignoreCase = true) ||
+                            peekString.contains("cf-challenge", ignoreCase = true) ||
+                            peekString.contains("browser_check", ignoreCase = true) ||
+                            peekString.contains("vb_challenge", ignoreCase = true) ||
+                            peekString.contains("custom_captcha", ignoreCase = true) ||
+                            peekString.contains("challenge-platform", ignoreCase = true) ||
+                            peekString.contains("__cf_chl", ignoreCase = true) ||
+                            peekString.contains("turnstile", ignoreCase = true) -> {
+                            CloudFlareHelper.PROTECTION_CAPTCHA
+                        }
+                        else -> CloudFlareHelper.PROTECTION_NOT_DETECTED
+                    }
                 }
             } else {
                 CloudFlareHelper.PROTECTION_NOT_DETECTED

@@ -26,6 +26,8 @@ class RanobesRepositoryTest {
 			val url = chain.request().url.toString()
 			val responseBody = when {
 				url.contains("/ranking") -> buildRankingHtml()
+				url.contains("/novels/999999") -> buildChaptersDataScriptNovelDetailsHtml()
+				url.contains("/chapters/999999") -> buildChaptersDataScriptChaptersHtml()
 				url.contains("/novels/1207122") -> buildNovelDetailsHtml()
 				url.contains("/novels") -> buildNovelsHtml()
 				url.contains("/updates") -> buildUpdatesHtml()
@@ -139,6 +141,37 @@ class RanobesRepositoryTest {
 		assertEquals(3f, chapters[2].number)
 		assertEquals("Chapter 4: The Final Proposal", chapters[3].title)
 		assertEquals(4f, chapters[3].number)
+	}
+
+	@Test
+	fun testGetDetails_withChaptersDataScript() = runBlocking {
+		val dummyManga = Manga(
+			id = 999999L,
+			title = "Make the Immortal Sect Great Again",
+			altTitles = emptySet(),
+			url = "https://ranobes.net/novels/999999-immortal-sect.html",
+			publicUrl = "https://ranobes.net/novels/999999-immortal-sect.html",
+			rating = 0f,
+			contentRating = null,
+			coverUrl = "",
+			tags = emptySet<MangaTag>(),
+			state = null,
+			authors = emptySet<String>(),
+			largeCoverUrl = null,
+			description = null,
+			chapters = null,
+			source = NovelParserSource.RANOBES,
+		)
+
+		val detailed = repository.getDetailsImpl(dummyManga)
+		val chapters = detailed.chapters
+		assertNotNull("Chapters must not be null", chapters)
+		assertEquals(2, chapters?.size)
+		assertEquals("Chapter 1: The First Step", chapters!![0].title)
+		assertEquals(1f, chapters[0].number)
+		assertTrue("Upload date must be parsed from string timestamp", chapters[0].uploadDate > 0L)
+		assertEquals("Chapter 2: The Next Step", chapters[1].title)
+		assertEquals(2f, chapters[1].number)
 	}
 
 	@Test
@@ -296,6 +329,44 @@ class RanobesRepositoryTest {
 						{"id": 1, "title": "Chapter 1: The Beginning", "link": "https://ranobes.net/forty-nine-doomsday-rules-1207122/3316266.html", "date": 1729424400}
 					]
 				};
+				</script>
+				</head>
+				<body></body>
+				</html>
+			""".trimIndent()
+		}
+
+		private fun buildChaptersDataScriptNovelDetailsHtml(): String {
+			return """
+				<!DOCTYPE html>
+				<html>
+				<head>
+				<title>Make the Immortal Sect Great Again</title>
+				</head>
+				<body>
+				<div class="poster"><img src="/uploads/posts/poster.webp" /></div>
+				<div class="moreless__full">Desc</div>
+				<a href="/authors/author1">Author1</a>
+				<a href="https://ranobes.net/chapters/999999/">CHAPTERS LIST</a>
+				</body>
+				</html>
+			""".trimIndent()
+		}
+
+		private fun buildChaptersDataScriptChaptersHtml(): String {
+			return """
+				<!DOCTYPE html>
+				<html>
+				<head>
+				<script id="chapters-data" type="application/json">
+				{
+					"book_id": 999999,
+					"pages_count": 1,
+					"chapters": [
+						{"id": "2", "title": "Chapter 2: The Next Step", "link": "https://ranobes.net/novel-999999/2.html", "date": "2026-11-28 21:19:34"},
+						{"id": "1", "title": "Chapter 1: The First Step", "link": "https://ranobes.net/novel-999999/1.html", "date": "2026-11-27 10:00:00"}
+					]
+				}
 				</script>
 				</head>
 				<body></body>

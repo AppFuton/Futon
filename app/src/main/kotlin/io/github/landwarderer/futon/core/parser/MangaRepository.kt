@@ -112,6 +112,18 @@ interface MangaRepository {
 					io.github.landwarderer.futon.novel.data.source.WuxiaworldRepository(contentCache, loaderContext.httpClient)
 				io.github.landwarderer.futon.novel.data.source.NovelParserSource.LNCRAWLER ->
 					io.github.landwarderer.futon.novel.data.source.LNCrawlerRepository(contentCache, loaderContext.httpClient)
+				io.github.landwarderer.futon.novel.data.source.NovelParserSource.NOVELROLL ->
+					io.github.landwarderer.futon.novel.data.source.NovelRollRepository(contentCache, loaderContext.httpClient)
+				io.github.landwarderer.futon.novel.data.source.NovelParserSource.LIGHTNOVELWORLD ->
+					io.github.landwarderer.futon.novel.data.source.LightNovelWorldRepository(contentCache, loaderContext.httpClient)
+				io.github.landwarderer.futon.novel.data.source.NovelParserSource.NOVELNUKU ->
+					io.github.landwarderer.futon.novel.data.source.NovelNukuRepository(contentCache, loaderContext.httpClient)
+				io.github.landwarderer.futon.novel.data.source.NovelParserSource.LUNOVEL ->
+					io.github.landwarderer.futon.novel.data.source.LuNovelRepository(contentCache, loaderContext.httpClient)
+				io.github.landwarderer.futon.novel.data.source.NovelParserSource.SCROLLERSPUB ->
+					io.github.landwarderer.futon.novel.data.source.ScrollersPubRepository(contentCache, loaderContext.httpClient)
+				io.github.landwarderer.futon.novel.data.source.NovelParserSource.KATNOVELS ->
+					io.github.landwarderer.futon.novel.data.source.KatNovelsRepository(contentCache, loaderContext.httpClient)
 			}
 
 			TestMangaSource -> TestMangaRepository(

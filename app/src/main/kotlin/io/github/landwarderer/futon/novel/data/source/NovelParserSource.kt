@@ -44,6 +44,36 @@ enum class NovelParserSource(
 		title = "LNCrawler",
 		domain = "lncrawler.monster",
 		defaultUrl = "https://lncrawler.monster",
+	),
+	NOVELROLL(
+		title = "NovelRoll",
+		domain = "novelroll.com",
+		defaultUrl = "https://novelroll.com",
+	),
+	LIGHTNOVELWORLD(
+		title = "Light Novel World",
+		domain = "lightnovelworld.net",
+		defaultUrl = "https://lightnovelworld.net",
+	),
+	NOVELNUKU(
+		title = "NovelNuku",
+		domain = "novelnuku.com",
+		defaultUrl = "https://novelnuku.com",
+	),
+	LUNOVEL(
+		title = "LuNovel",
+		domain = "lunovel.me",
+		defaultUrl = "https://lunovel.me",
+	),
+	SCROLLERSPUB(
+		title = "ScrollersPub",
+		domain = "scrollerspub.com",
+		defaultUrl = "https://www.scrollerspub.com",
+	),
+	KATNOVELS(
+		title = "KatNovels",
+		domain = "katnovels.com",
+		defaultUrl = "https://www.katnovels.com",
 	);
 
 	companion object {
