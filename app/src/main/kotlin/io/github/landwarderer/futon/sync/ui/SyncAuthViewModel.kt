@@ -1,45 +1,55 @@
 package io.github.landwarderer.futon.sync.ui
 
-import android.accounts.AccountManager
-import android.content.Context
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import io.github.landwarderer.futon.R
 import io.github.landwarderer.futon.core.ui.BaseViewModel
 import io.github.landwarderer.futon.core.util.ext.MutableEventFlow
 import io.github.landwarderer.futon.core.util.ext.call
-import io.github.landwarderer.futon.sync.data.SyncAuthApi
-import io.github.landwarderer.futon.sync.domain.SyncAuthResult
+import io.github.landwarderer.futon.sync.crypto.VaultKeyStore
+import io.github.landwarderer.futon.sync.domain.SyncAccountRepository
+import io.github.landwarderer.futon.sync.domain.SyncController
 import javax.inject.Inject
 
 @HiltViewModel
 class SyncAuthViewModel @Inject constructor(
-	@ApplicationContext context: Context,
-	private val api: SyncAuthApi,
+	private val accountRepository: SyncAccountRepository,
+	private val vaultKeyStore: VaultKeyStore,
+	private val syncController: SyncController,
 ) : BaseViewModel() {
 
 	val onAccountAlreadyExists = MutableEventFlow<Unit>()
-	val onTokenObtained = MutableEventFlow<SyncAuthResult>()
-	val syncURL = MutableStateFlow(context.resources.getStringArray(R.array.sync_url_list).first())
+	val onAuthSuccess = MutableEventFlow<AuthSuccessPayload>()
+	val syncURL = MutableStateFlow(vaultKeyStore.syncUrl)
+	val isRegisterMode = MutableStateFlow(false)
+
+	data class AuthSuccessPayload(
+		val email: String,
+		val passwordForCredentialSave: String,
+	)
 
 	init {
-		launchJob(Dispatchers.IO) {
-			val am = AccountManager.get(context)
-			val accounts = am.getAccountsByType(context.getString(R.string.account_type_sync))
-			if (accounts.isNotEmpty()) {
-				onAccountAlreadyExists.call(Unit)
-			}
+		if (vaultKeyStore.isSignedIn()) {
+			onAccountAlreadyExists.call(Unit)
 		}
 	}
 
-	fun obtainToken(email: String, password: String) {
+	fun authenticate(email: String, password: String) {
 		val urlValue = syncURL.value
+		val register = isRegisterMode.value
 		launchLoadingJob(Dispatchers.IO) {
-			val token = api.authenticate(urlValue, email, password)
-			val result = SyncAuthResult(syncURL.value, email, password, token)
-			onTokenObtained.call(result)
+			val chars = password.toCharArray()
+			try {
+				if (register) {
+					accountRepository.register(urlValue, email, chars)
+				} else {
+					accountRepository.login(urlValue, email, chars)
+				}
+			} finally {
+				chars.fill('\u0000')
+			}
+			syncController.onSignedIn()
+			onAuthSuccess.call(AuthSuccessPayload(email = email.trim(), passwordForCredentialSave = password))
 		}
 	}
 }

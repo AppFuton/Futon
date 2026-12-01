@@ -424,39 +424,6 @@
 			android:label="@string/recent_manga"
 			android:permission="android.permission.BIND_REMOTEVIEWS" />
 		<service
-			android:name="io.github.landwarderer.futon.sync.ui.SyncAuthenticatorService"
-			android:exported="true"
-			tools:ignore="ExportedService">
-			<intent-filter>
-				<action android:name="android.accounts.AccountAuthenticator" />
-			</intent-filter>
-			<meta-data
-				android:name="android.accounts.AccountAuthenticator"
-				android:resource="@xml/authenticator_sync" />
-		</service>
-		<service
-			android:name="io.github.landwarderer.futon.sync.ui.favourites.FavouritesSyncService"
-			android:exported="false"
-			android:label="@string/favourites">
-			<intent-filter>
-				<action android:name="android.content.SyncAdapter" />
-			</intent-filter>
-			<meta-data
-				android:name="android.content.SyncAdapter"
-				android:resource="@xml/sync_favourites" />
-		</service>
-		<service
-			android:name="io.github.landwarderer.futon.sync.ui.history.HistorySyncService"
-			android:exported="false"
-			android:label="@string/history">
-			<intent-filter>
-				<action android:name="android.content.SyncAdapter" />
-			</intent-filter>
-			<meta-data
-				android:name="android.content.SyncAdapter"
-				android:resource="@xml/sync_history" />
-		</service>
-		<service
 			android:name="io.github.landwarderer.futon.details.service.MangaPrefetchService"
 			android:exported="false"
 			android:label="@string/prefetch_content" />
@@ -477,18 +444,6 @@
 				android:name="android.support.FILE_PROVIDER_PATHS"
 				android:resource="@xml/filepaths" />
 		</provider>
-		<provider
-			android:name="io.github.landwarderer.futon.sync.ui.favourites.FavouritesSyncProvider"
-			android:authorities="@string/sync_authority_favourites"
-			android:exported="false"
-			android:label="@string/favourites"
-			android:syncable="true" />
-		<provider
-			android:name="io.github.landwarderer.futon.sync.ui.history.HistorySyncProvider"
-			android:authorities="@string/sync_authority_history"
-			android:exported="false"
-			android:label="@string/history"
-			android:syncable="true" />
 		<provider
 			android:name="androidx.startup.InitializationProvider"
 			android:authorities="${applicationId}.androidx-startup"

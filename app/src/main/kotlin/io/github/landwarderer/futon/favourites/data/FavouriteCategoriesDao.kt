@@ -17,6 +17,12 @@ abstract class FavouriteCategoriesDao {
 	@Query("SELECT * FROM favourite_categories WHERE deleted_at = 0 ORDER BY sort_key")
 	abstract suspend fun findAll(): List<FavouriteCategoryEntity>
 
+	@Query("SELECT * FROM favourite_categories ORDER BY sort_key")
+	abstract suspend fun findAllIncludingDeleted(): List<FavouriteCategoryEntity>
+
+	@Query("SELECT * FROM favourite_categories WHERE category_id = :id")
+	abstract suspend fun findIncludingDeleted(id: Int): FavouriteCategoryEntity?
+
 	@Query("SELECT * FROM favourite_categories WHERE deleted_at = 0 ORDER BY sort_key")
 	abstract fun observeAll(): Flow<List<FavouriteCategoryEntity>>
 
@@ -30,6 +36,8 @@ abstract class FavouriteCategoriesDao {
 	abstract suspend fun insert(category: FavouriteCategoryEntity): Long
 
 	suspend fun delete(id: Long) = setDeletedAt(id, System.currentTimeMillis())
+
+	suspend fun markDeleted(id: Long, deletedAt: Long) = setDeletedAt(id, deletedAt)
 
 	@Query("UPDATE favourite_categories SET title = :title, `order` = :order, `track` = :tracker, `show_in_lib` = :onShelf WHERE category_id = :id")
 	abstract suspend fun update(id: Long, title: String, order: String, tracker: Boolean, onShelf: Boolean)

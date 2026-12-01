@@ -12,7 +12,7 @@
 		android:title="@string/sync" />
 
 	<PreferenceScreen
-		android:enabled="false"
+		android:enabled="true"
 		android:fragment="io.github.landwarderer.futon.settings.SyncSettingsFragment"
 		android:key="sync_settings"
 		android:title="@string/sync_settings" />

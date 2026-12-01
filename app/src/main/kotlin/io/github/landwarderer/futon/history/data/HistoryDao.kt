@@ -31,6 +31,10 @@ abstract class HistoryDao : MangaQueryBuilder.ConditionCallback {
 	abstract suspend fun findAll(offset: Int, limit: Int): List<HistoryWithManga>
 
 	@Transaction
+	@Query("SELECT * FROM history ORDER BY updated_at DESC")
+	abstract suspend fun findAllIncludingDeleted(): List<HistoryWithManga>
+
+	@Transaction
 	@Query("SELECT manga.* FROM history LEFT JOIN manga ON manga.manga_id = history.manga_id WHERE history.deleted_at = 0 AND (manga.title LIKE :query OR manga.alt_title LIKE :query) LIMIT :limit")
 	abstract suspend fun searchByTitle(query: String, limit: Int): List<MangaWithTags>
 
@@ -160,6 +164,8 @@ abstract class HistoryDao : MangaQueryBuilder.ConditionCallback {
 	): Int
 
 	suspend fun delete(mangaId: Long) = setDeletedAt(mangaId, System.currentTimeMillis())
+
+	suspend fun markDeleted(mangaId: Long, deletedAt: Long) = setDeletedAt(mangaId, deletedAt)
 
 	suspend fun recover(mangaId: Long) = setDeletedAt(mangaId, 0L)
 

@@ -1,120 +1,94 @@
 package io.github.landwarderer.futon.sync.domain
 
-import android.accounts.Account
-import android.accounts.AccountManager
-import android.content.ContentResolver
-import android.content.ContentResolver.SYNC_OBSERVER_TYPE_ACTIVE
-import android.content.Context
-import android.os.Bundle
 import androidx.room.InvalidationTracker
 import androidx.room.withTransaction
-import dagger.hilt.android.qualifiers.ApplicationContext
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import io.github.landwarderer.futon.R
 import io.github.landwarderer.futon.core.db.MangaDatabase
 import io.github.landwarderer.futon.core.db.TABLE_FAVOURITES
 import io.github.landwarderer.futon.core.db.TABLE_FAVOURITE_CATEGORIES
 import io.github.landwarderer.futon.core.db.TABLE_HISTORY
 import io.github.landwarderer.futon.core.util.ext.processLifecycleScope
+import io.github.landwarderer.futon.sync.crypto.VaultKeyStore
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
 
+/**
+ * Observes local database mutations and schedules background zero-knowledge sync via WorkManager.
+ */
 @Singleton
 class SyncController @Inject constructor(
-	@ApplicationContext context: Context,
 	private val dbProvider: Provider<MangaDatabase>,
-) : InvalidationTracker.Observer(arrayOf(TABLE_HISTORY, TABLE_FAVOURITES, TABLE_FAVOURITE_CATEGORIES)) {
+	private val vaultKeyStore: VaultKeyStore,
+	private val workManager: WorkManager,
+	private val syncRepository: ZeroKnowledgeSyncRepository,
+) : InvalidationTracker.Observer(arrayOf(TABLE_HISTORY, TABLE_FAVOURITES, TABLE_FAVOURITE_CATEGORIES, TABLE_BOOKMARKS)) {
 
-	private val authorityHistory = context.getString(R.string.sync_authority_history)
-	private val authorityFavourites = context.getString(R.string.sync_authority_favourites)
-	private val am = AccountManager.get(context)
-	private val accountType = context.getString(R.string.account_type_sync)
 	private val mutex = Mutex()
-	private val defaultGcPeriod = TimeUnit.DAYS.toMillis(2) // gc period if sync disabled
+	private val defaultGcPeriod = TimeUnit.DAYS.toMillis(2)
 
 	override fun onInvalidated(tables: Set<String>) {
-		val favourites = (TABLE_FAVOURITES in tables || TABLE_FAVOURITE_CATEGORIES in tables)
-			&& !isSyncActiveOrPending(authorityFavourites)
-		val history = TABLE_HISTORY in tables && !isSyncActiveOrPending(authorityHistory)
-		if (favourites || history) {
-			requestSync(favourites, history)
+		if (syncRepository.isApplyingRemoteChanges) {
+			return
+		}
+		processLifecycleScope.launch(Dispatchers.IO) {
+			onTablesInvalidated(tables)
 		}
 	}
 
-	fun isEnabled(account: Account): Boolean {
-		return ContentResolver.getMasterSyncAutomatically() && (ContentResolver.getSyncAutomatically(
-			account,
-			authorityFavourites,
-		) || ContentResolver.getSyncAutomatically(
-			account,
-			authorityHistory,
-		))
-	}
+	fun isEnabled(): Boolean = vaultKeyStore.isSignedIn() && vaultKeyStore.autoSyncEnabled
 
-	fun getLastSync(account: Account, authority: String): Long {
-		val key = "last_sync_" + authority.substringAfterLast('.')
-		val rawValue = am.getUserData(account, key) ?: return 0L
-		return rawValue.toLongOrNull() ?: 0L
-	}
-
-	fun observeSyncStatus(): Flow<Boolean> = callbackFlow {
-		val handle = ContentResolver.addStatusChangeListener(SYNC_OBSERVER_TYPE_ACTIVE) { which ->
-			trySendBlocking(which and SYNC_OBSERVER_TYPE_ACTIVE != 0)
-		}
-		awaitClose { ContentResolver.removeStatusChangeListener(handle) }
-	}
+	fun observeSyncStatus(): Flow<Boolean> =
+		workManager.getWorkInfosForUniqueWorkFlow(SyncWorker.UNIQUE_SYNC_WORK)
+			.map { infos ->
+				infos.any { it.state == WorkInfo.State.RUNNING }
+			}
 
 	suspend fun requestFullSync() = withContext(Dispatchers.IO) {
-		requestSyncImpl(favourites = true, history = true)
-	}
-
-	private fun requestSync(favourites: Boolean, history: Boolean) = processLifecycleScope.launch(Dispatchers.IO) {
-		requestSyncImpl(favourites = favourites, history = history)
-	}
-
-	private suspend fun requestSyncImpl(favourites: Boolean, history: Boolean) = mutex.withLock {
-		if (!favourites && !history) {
-			return
-		}
-		val db = dbProvider.get()
-		val account = peekAccount()
-		if (account == null || !ContentResolver.getMasterSyncAutomatically()) {
-			db.gc(favourites, history)
-			return
-		}
-		var gcHistory = false
-		var gcFavourites = false
-		if (favourites) {
-			if (ContentResolver.getSyncAutomatically(account, authorityFavourites)) {
-				ContentResolver.requestSync(account, authorityFavourites, Bundle.EMPTY)
-			} else {
-				gcFavourites = true
+		mutex.withLock {
+			if (vaultKeyStore.isSignedIn()) {
+				SyncWorker.enqueueFullSync(workManager)
+				SyncWorker.schedulePeriodicVaultSync(workManager)
 			}
 		}
-		if (history) {
-			if (ContentResolver.getSyncAutomatically(account, authorityHistory)) {
-				ContentResolver.requestSync(account, authorityHistory, Bundle.EMPTY)
-			} else {
-				gcHistory = true
+	}
+
+	suspend fun requestDeltaSync() = withContext(Dispatchers.IO) {
+		mutex.withLock {
+			if (vaultKeyStore.isSignedIn()) {
+				SyncWorker.enqueueDeltaSync(workManager, delaySeconds = 0L)
 			}
-		}
-		if (gcHistory || gcFavourites) {
-			db.gc(gcFavourites, gcHistory)
 		}
 	}
 
-	private fun peekAccount(): Account? {
-		return am.getAccountsByType(accountType).firstOrNull()
+	fun onSignedIn() {
+		SyncWorker.enqueueFullSync(workManager)
+		SyncWorker.schedulePeriodicVaultSync(workManager)
+	}
+
+	fun onSignedOut() {
+		SyncWorker.cancelAll(workManager)
+	}
+
+	private suspend fun onTablesInvalidated(tables: Set<String>) = mutex.withLock {
+		if (!vaultKeyStore.isSignedIn() || !vaultKeyStore.autoSyncEnabled) {
+			val favourites = TABLE_FAVOURITES in tables || TABLE_FAVOURITE_CATEGORIES in tables
+			val history = TABLE_HISTORY in tables
+			if (favourites || history) {
+				dbProvider.get().gc(favourites, history)
+			}
+			return
+		}
+		SyncWorker.enqueueDeltaSync(workManager)
 	}
 
 	private suspend fun MangaDatabase.gc(favourites: Boolean, history: Boolean) = withTransaction {
@@ -128,18 +102,7 @@ class SyncController @Inject constructor(
 		}
 	}
 
-	private fun isSyncActiveOrPending(authority: String): Boolean {
-		val account = peekAccount() ?: return false
-		return ContentResolver.isSyncActive(account, authority) || ContentResolver.isSyncPending(account, authority)
-	}
-
-	companion object {
-
-		@JvmStatic
-		fun setLastSync(context: Context, account: Account, authority: String, time: Long) {
-			val key = "last_sync_" + authority.substringAfterLast('.')
-			val am = AccountManager.get(context)
-			am.setUserData(account, key, time.toString())
-		}
+	private companion object {
+		const val TABLE_BOOKMARKS = "bookmarks"
 	}
 }

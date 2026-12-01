@@ -1,6 +1,6 @@
 package io.github.landwarderer.futon.settings
 
-import android.accounts.AccountManager
+import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.View
@@ -18,7 +18,9 @@ import io.github.landwarderer.futon.core.util.ext.viewLifecycleScope
 import io.github.landwarderer.futon.scrobbling.common.domain.model.ScrobblerService
 import io.github.landwarderer.futon.scrobbling.common.ui.ScrobblerAuthHelper
 import io.github.landwarderer.futon.settings.utils.SplitSwitchPreference
+import io.github.landwarderer.futon.sync.crypto.VaultKeyStore
 import io.github.landwarderer.futon.sync.domain.SyncController
+import io.github.landwarderer.futon.sync.ui.SyncAuthActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,6 +32,9 @@ class ServicesSettingsFragment : BasePreferenceFragment(R.string.services),
 
 	@Inject
 	lateinit var syncController: SyncController
+
+	@Inject
+	lateinit var vaultKeyStore: VaultKeyStore
 
 	@Inject
 	lateinit var scrobblerAuthHelper: ScrobblerAuthHelper
@@ -96,15 +101,10 @@ class ServicesSettingsFragment : BasePreferenceFragment(R.string.services),
 			}
 
 			AppSettings.KEY_SYNC -> {
-				val am = AccountManager.get(requireContext())
-				val accountType = getString(R.string.account_type_sync)
-				val account = am.getAccountsByType(accountType).firstOrNull()
-				if (account == null) {
-					am.addAccount(accountType, accountType, null, null, requireActivity(), null, null)
+				if (vaultKeyStore.isSignedIn()) {
+					router.openSyncSettings()
 				} else {
-					if (!router.openSystemSyncSettings(account)) {
-						Snackbar.make(listView, R.string.operation_not_supported, Snackbar.LENGTH_SHORT).show()
-					}
+					startActivity(Intent(requireContext(), SyncAuthActivity::class.java))
 				}
 				true
 			}
@@ -150,20 +150,16 @@ class ServicesSettingsFragment : BasePreferenceFragment(R.string.services),
 	}
 
 	private fun bindSyncSummary() {
-		viewLifecycleScope.launch {
-			val account = withContext(Dispatchers.IO) {
-				val type = getString(R.string.account_type_sync)
-				AccountManager.get(requireContext()).getAccountsByType(type).firstOrNull()
+		val state = vaultKeyStore.sessionState.value
+		findPreference<Preference>(AppSettings.KEY_SYNC)?.run {
+			summary = when {
+				!state.isSignedIn -> getString(R.string.sync_title)
+				state.conflict != null -> getString(R.string.sync_conflict_title)
+				syncController.isEnabled() -> state.email ?: getString(R.string.enabled)
+				else -> getString(R.string.disabled)
 			}
-			findPreference<Preference>(AppSettings.KEY_SYNC)?.run {
-				summary = when {
-					account == null -> getString(R.string.sync_title)
-					syncController.isEnabled(account) -> account.name
-					else -> getString(R.string.disabled)
-				}
-			}
-			findPreference<Preference>(AppSettings.KEY_SYNC_SETTINGS)?.isEnabled = account != null
 		}
+		findPreference<Preference>(AppSettings.KEY_SYNC_SETTINGS)?.isEnabled = true
 	}
 
 	private fun bindSuggestionsSummary() {

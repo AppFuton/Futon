@@ -80,6 +80,10 @@ abstract class FavouritesDao : MangaQueryBuilder.ConditionCallback {
 	@Query("SELECT * FROM favourites WHERE deleted_at = 0 ORDER BY created_at DESC LIMIT :limit OFFSET :offset")
 	abstract suspend fun findAllRaw(offset: Int, limit: Int): List<FavouriteManga>
 
+	@Transaction
+	@Query("SELECT * FROM favourites ORDER BY created_at DESC")
+	abstract suspend fun findAllIncludingDeleted(): List<FavouriteManga>
+
 	@Query("SELECT DISTINCT manga_id FROM favourites WHERE deleted_at = 0 AND category_id IN (SELECT category_id FROM favourite_categories WHERE track = 1 AND deleted_at = 0)")
 	abstract suspend fun findIdsWithTrack(): LongArray
 
@@ -218,6 +222,12 @@ abstract class FavouritesDao : MangaQueryBuilder.ConditionCallback {
 		categoryId = categoryId,
 		mangaId = mangaId,
 		deletedAt = System.currentTimeMillis(),
+	)
+
+	suspend fun markDeleted(mangaId: Long, categoryId: Long, deletedAt: Long) = setDeletedAt(
+		categoryId = categoryId,
+		mangaId = mangaId,
+		deletedAt = deletedAt,
 	)
 
 	suspend fun deleteAll(categoryId: Long) = setDeletedAtAll(

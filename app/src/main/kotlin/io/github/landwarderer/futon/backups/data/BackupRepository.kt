@@ -12,6 +12,7 @@ import io.github.landwarderer.futon.backups.data.model.MangaBackup
 import io.github.landwarderer.futon.backups.data.model.ScrobblingBackup
 import io.github.landwarderer.futon.backups.data.model.SourceBackup
 import io.github.landwarderer.futon.backups.data.model.StatisticBackup
+import io.github.landwarderer.futon.backups.data.model.VaultSnapshotDocument
 import io.github.landwarderer.futon.backups.domain.BackupSection
 import io.github.landwarderer.futon.core.db.MangaDatabase
 import io.github.landwarderer.futon.core.prefs.AppSettings
@@ -29,12 +30,15 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.json.DecodeSequenceMode
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeToSequence
 import kotlinx.serialization.json.encodeToStream
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.serializer
 import org.json.JSONArray
 import org.json.JSONObject
@@ -191,18 +195,10 @@ class BackupRepository @Inject constructor(
                         getBookmarksDao().upsert(it.bookmarks.map { b -> b.toEntity() })
                     }
 
-                    BackupSection.SOURCES -> {
-                        val sources = input.readJsonArray<SourceBackup>(serializer()).toList()
-                        if (!isMerge && sources.isNotEmpty()) {
-                            // The backup holds only the enabled sources, so a plain upsert would keep every
-                            // source already enabled here, e.g. the defaults enabled on a fresh install.
-                            // Replace the selection instead; merging keeps adding to it.
-                            database.getSourcesDao().disableAllSources()
-                        }
-                        sources.asSequence().restoreToDb {
-                            getSourcesDao().upsert(it.toEntity())
-                        }
-                    }
+					BackupSection.SOURCES -> {
+						val sources = input.readJsonArray<SourceBackup>(serializer()).toList()
+						restoreSources(sources, isMerge)
+					}
 
                     BackupSection.SCROBBLING -> input.readJsonArray<ScrobblingBackup>(serializer()).restoreToDb {
                         getScrobblingDao().upsert(it.toEntity())
@@ -255,16 +251,98 @@ class BackupRepository @Inject constructor(
         serializer: DeserializationStrategy<T>,
     ): Sequence<T> = json.decodeToSequence(this, serializer, DecodeSequenceMode.ARRAY_WRAPPED)
 
-    private fun InputStream.readMap(): Map<String, Any?> {
-        val jo = JSONArray(readString()).getJSONObject(0)
-        val map = ArrayMap<String, Any?>(jo.length())
-        val keys = jo.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            map[key] = jo.get(key)
-        }
-        return map
-    }
+	suspend fun exportVaultSnapshotBytes(): ByteArray {
+		val sources = mangaSourcesRepository.getEnabledSources()
+		val savedFilters = sources.flatMap { source ->
+			savedFiltersRepository.getAll(source)
+		}
+		val doc = VaultSnapshotDocument(
+			index = BackupIndex(),
+			history = database.getHistoryDao().dump().map { HistoryBackup(it) }.toList(),
+			categories = database.getFavouriteCategoriesDao().findAll().map { CategoryBackup(it) },
+			favourites = database.getFavouritesDao().dump().map { FavouriteBackup(it) }.toList(),
+			settings = json.parseToJsonElement(dumpSettings()).jsonObject,
+			readerGrid = json.parseToJsonElement(dumpReaderGridSettings()).jsonObject,
+			bookmarks = database.getBookmarksDao().dump().map { BookmarkBackup(it.first, it.second) }.toList(),
+			sources = database.getSourcesDao().dumpEnabled().map { SourceBackup(it) }.toList(),
+			scrobbling = database.getScrobblingDao().dumpEnabled().map { ScrobblingBackup(it) }.toList(),
+			statistics = database.getStatsDao().dumpEnabled().map { StatisticBackup(it) }.toList(),
+			savedFilters = savedFilters,
+		)
+		return json.encodeToString(VaultSnapshotDocument.serializer(), doc).toByteArray(Charsets.UTF_8)
+	}
+
+	suspend fun restoreVaultSnapshotBytes(
+		jsonBytes: ByteArray,
+		isMerge: Boolean = true,
+	): CompositeResult {
+		val doc = json.decodeFromString(
+			VaultSnapshotDocument.serializer(),
+			jsonBytes.toString(Charsets.UTF_8),
+		)
+		var result = CompositeResult.EMPTY
+		result += doc.categories.asSequence().restoreToDb {
+			getFavouriteCategoriesDao().upsert(it.toEntity())
+		}
+		result += doc.history.asSequence().restoreToDb {
+			upsertManga(it.manga)
+			getHistoryDao().upsert(it.toEntity())
+		}
+		result += doc.favourites.asSequence().restoreToDb {
+			upsertManga(it.manga)
+			getFavouritesDao().upsert(it.toEntity())
+		}
+		result += doc.bookmarks.asSequence().restoreToDb {
+			upsertManga(it.manga)
+			getBookmarksDao().upsert(it.bookmarks.map { b -> b.toEntity() })
+		}
+		if (doc.settings.isNotEmpty()) {
+			settings.upsertAll(jsonObjectToMap(JSONObject(doc.settings.toString())), isMerge)
+			result += CompositeResult.success()
+		}
+		if (doc.readerGrid.isNotEmpty()) {
+			tapGridSettings.upsertAll(jsonObjectToMap(JSONObject(doc.readerGrid.toString())), isMerge)
+			result += CompositeResult.success()
+		}
+		result += restoreSources(doc.sources, isMerge)
+		result += doc.scrobbling.asSequence().restoreToDb {
+			getScrobblingDao().upsert(it.toEntity())
+		}
+		result += doc.statistics.asSequence().restoreToDb {
+			getStatsDao().upsert(it.toEntity())
+		}
+		result += doc.savedFilters.asSequence().restoreWithoutTransaction {
+			savedFiltersRepository.save(it)
+		}
+		return result
+	}
+
+	private suspend fun restoreSources(
+		sources: List<SourceBackup>,
+		isMerge: Boolean,
+	): CompositeResult {
+		if (!isMerge && sources.isNotEmpty()) {
+			database.getSourcesDao().disableAllSources()
+		}
+		return sources.asSequence().restoreToDb {
+			getSourcesDao().upsert(it.toEntity())
+		}
+	}
+
+	private fun InputStream.readMap(): Map<String, Any?> {
+		val jo = JSONArray(readString()).getJSONObject(0)
+		return jsonObjectToMap(jo)
+	}
+
+	private fun jsonObjectToMap(jo: JSONObject): Map<String, Any?> {
+		val map = ArrayMap<String, Any?>(jo.length())
+		val keys = jo.keys()
+		while (keys.hasNext()) {
+			val key = keys.next()
+			map[key] = jo.get(key)
+		}
+		return map
+	}
 
     private fun ZipOutputStream.writeString(
         section: BackupSection,

@@ -11,12 +11,12 @@ import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.FragmentManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
+import org.koitharu.kotatsu.parsers.util.ifNullOrEmpty
 import io.github.landwarderer.futon.R
 import io.github.landwarderer.futon.core.ui.AlertDialogFragment
 import io.github.landwarderer.futon.core.util.ext.isHttpUrl
 import io.github.landwarderer.futon.core.util.ext.withArgs
 import io.github.landwarderer.futon.databinding.PreferenceDialogAutocompletetextviewBinding
-import org.koitharu.kotatsu.parsers.util.ifNullOrEmpty
 import io.github.landwarderer.futon.settings.utils.validation.UrlValidator
 import io.github.landwarderer.futon.sync.data.SyncSettings
 import javax.inject.Inject
@@ -30,7 +30,7 @@ class SyncHostDialogFragment : AlertDialogFragment<PreferenceDialogAutocompletet
 
 	override fun onCreateViewBinding(
 		inflater: LayoutInflater,
-		container: ViewGroup?
+		container: ViewGroup?,
 	) = PreferenceDialogAutocompletetextviewBinding.inflate(inflater, container, false)
 
 	override fun onBuildDialog(builder: MaterialAlertDialogBuilder): MaterialAlertDialogBuilder {
@@ -43,7 +43,7 @@ class SyncHostDialogFragment : AlertDialogFragment<PreferenceDialogAutocompletet
 
 	override fun onViewBindingCreated(
 		binding: PreferenceDialogAutocompletetextviewBinding,
-		savedInstanceState: Bundle?
+		savedInstanceState: Bundle?,
 	) {
 		super.onViewBindingCreated(binding, savedInstanceState)
 		binding.message.updateLayoutParams<MarginLayoutParams> {
@@ -65,13 +65,10 @@ class SyncHostDialogFragment : AlertDialogFragment<PreferenceDialogAutocompletet
 	override fun onClick(dialog: DialogInterface, which: Int) {
 		when (which) {
 			DialogInterface.BUTTON_POSITIVE -> {
-				val result = requireViewBinding().edit.text?.toString().orEmpty()
-				var scheme = ""
-				if (!result.isHttpUrl()) {
-					scheme = "http://"
-				}
-				syncSettings.syncUrl = "$scheme$result"
-				parentFragmentManager.setFragmentResult(REQUEST_KEY, bundleOf(KEY_SYNC_URL to "$scheme$result"))
+				val result = requireViewBinding().edit.text?.toString()?.trim().orEmpty()
+				val normalized = if (result.isHttpUrl()) result else "https://$result"
+				syncSettings.syncUrl = normalized
+				parentFragmentManager.setFragmentResult(REQUEST_KEY, bundleOf(KEY_SYNC_URL to normalized))
 			}
 		}
 		dialog.dismiss()

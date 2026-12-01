@@ -80,3 +80,7 @@
 -dontwarn eu.kanade.tachiyomi.**
 -dontwarn kotlinx.serialization.**
 -dontwarn kotlin.reflect.**
+
+# Keep JNI classes for Argon2id & Zstd
+-keep class com.lambdapioneer.argon2kt.** { *; }
+-keep class com.github.luben.zstd.** { *; }

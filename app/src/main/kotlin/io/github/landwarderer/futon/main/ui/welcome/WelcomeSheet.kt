@@ -1,6 +1,6 @@
 package io.github.landwarderer.futon.main.ui.welcome
 
-import android.accounts.AccountManager
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -28,6 +28,7 @@ import io.github.landwarderer.futon.core.util.ext.observe
 import io.github.landwarderer.futon.core.util.ext.tryLaunch
 import io.github.landwarderer.futon.databinding.SheetWelcomeBinding
 import io.github.landwarderer.futon.filter.ui.model.FilterProperty
+import io.github.landwarderer.futon.sync.ui.SyncAuthActivity
 import org.koitharu.kotatsu.parsers.model.ContentType
 import java.util.Locale
 
@@ -92,9 +93,7 @@ class WelcomeSheet : BaseAdaptiveSheet<SheetWelcomeBinding>(), ChipsView.OnChipC
 			}
 
 			R.id.chip_sync -> {
-				val am = AccountManager.get(v.context)
-				val accountType = getString(R.string.account_type_sync)
-				am.addAccount(accountType, accountType, null, null, requireActivity(), null, null)
+				startActivity(Intent(v.context, SyncAuthActivity::class.java))
 			}
 
             R.id.chip_directories -> {
