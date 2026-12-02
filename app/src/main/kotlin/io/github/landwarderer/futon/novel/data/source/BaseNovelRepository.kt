@@ -46,6 +46,8 @@ abstract class BaseNovelRepository(
 
 	override suspend fun getRelatedMangaImpl(seed: Manga): List<Manga> = emptyList()
 
+	protected open val defaultUserAgent: String? = DEFAULT_USER_AGENT
+
 	protected suspend fun fetchDocument(
 		url: String,
 		headers: Map<String, String> = emptyMap(),
@@ -53,9 +55,10 @@ abstract class BaseNovelRepository(
 		val requestBuilder = Request.Builder()
 			.url(url)
 			.tag(MangaSource::class.java, source)
-			.header("User-Agent", DEFAULT_USER_AGENT)
 			.header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
 			.header("Accept-Language", "en-US,en;q=0.9")
+
+		defaultUserAgent?.let { requestBuilder.header("User-Agent", it) }
 
 		for ((key, value) in headers) {
 			requestBuilder.header(key, value)
@@ -77,8 +80,9 @@ abstract class BaseNovelRepository(
 		val requestBuilder = Request.Builder()
 			.url(url)
 			.tag(MangaSource::class.java, source)
-			.header("User-Agent", DEFAULT_USER_AGENT)
 			.header("Accept", "*/*")
+
+		defaultUserAgent?.let { requestBuilder.header("User-Agent", it) }
 
 		for ((key, value) in headers) {
 			requestBuilder.header(key, value)
@@ -103,9 +107,10 @@ abstract class BaseNovelRepository(
 			.url(url)
 			.tag(MangaSource::class.java, source)
 			.post(requestBody)
-			.header("User-Agent", DEFAULT_USER_AGENT)
 			.header("Accept", "application/json, text/javascript, */*; q=0.01")
 			.header("Content-Type", "application/json;charset=UTF-8")
+
+		defaultUserAgent?.let { requestBuilder.header("User-Agent", it) }
 
 		for ((key, value) in headers) {
 			requestBuilder.header(key, value)

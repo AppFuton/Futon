@@ -10,6 +10,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.koitharu.kotatsu.parsers.model.Manga
@@ -25,6 +26,9 @@ class LNCrawlerRepositoryTest {
 		.addInterceptor { chain ->
 			val url = chain.request().url.toString()
 			val (contentType, responseBody) = when {
+				url.contains("/novels/search/") && url.contains("query=legacy") -> {
+					"application/json; charset=utf-8" to buildLegacyCatalogJson()
+				}
 				url.contains("/novels/search/") && url.contains("query=primal") -> {
 					"application/json; charset=utf-8" to buildSearchJson()
 				}
@@ -81,6 +85,22 @@ class LNCrawlerRepositoryTest {
 		val second = novels[1]
 		assertEquals("Shadow Slave", second.title)
 		assertEquals("https://lncrawler.monster/novels/shadow-slave/", second.url)
+		assertEquals(0f, second.rating)
+		assertTrue("Authors should contain Guiltythree", second.authors.contains("Guiltythree"))
+		assertTrue("Tags should contain Fantasy", second.tags.any { it.title == "Fantasy" })
+	}
+
+	@Test
+	fun testGetList_legacyFallback() = runBlocking {
+		val filter = MangaListFilter(query = "legacy")
+		val novels = repository.getList(0, null, filter)
+		assertTrue("Legacy search should return items", novels.isNotEmpty())
+		assertEquals(1, novels.size)
+		val novel = novels.first()
+		assertEquals("Legacy Novel", novel.title)
+		assertEquals(4.5f, novel.rating)
+		assertTrue(novel.authors.contains("Old Author"))
+		assertTrue(novel.tags.any { it.title == "Classic" })
 	}
 
 	@Test
@@ -157,6 +177,83 @@ class LNCrawlerRepositoryTest {
 	}
 
 	@Test
+	fun testGetPages_normalizesWebsiteUrl() = runBlocking {
+		val dummyChapter = MangaChapter(
+			id = 9999L,
+			title = "Chapter 1",
+			number = 1f,
+			volume = 1,
+			url = "https://lncrawler.monster/novels/the-primal-hunter/novelhulkcom/chapter/1/",
+			uploadDate = 0L,
+			source = NovelParserSource.LNCRAWLER,
+			scanlator = "Novel Hulk",
+			branch = "Novel Hulk",
+		)
+
+		val pages = repository.getPagesImpl(dummyChapter)
+		assertEquals(1, pages.size)
+		val content = pages.first().url
+
+		assertTrue("Must contain story content", content.contains("Jake woke up with a pounding headache."))
+		assertFalse("Scripts must be stripped", content.contains("alert("))
+		assertFalse("Styles must be stripped", content.contains("body { color: red; }"))
+	}
+
+	@Test
+	fun testGetDetails_propagatesChapterFetchFailure() {
+		val client = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				val url = chain.request().url.toString()
+				when {
+					url.contains("/chapters/") -> Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(500)
+						.message("Server Error")
+						.body("error".toResponseBody("text/plain".toMediaType()))
+						.build()
+					url.contains("/novels/the-primal-hunter/novelhulkcom/") -> Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(200)
+						.message("OK")
+						.body(buildSourceDetailJson().toResponseBody("application/json; charset=utf-8".toMediaType()))
+						.build()
+					else -> Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(200)
+						.message("OK")
+						.body(buildNovelDetailJson().toResponseBody("application/json; charset=utf-8".toMediaType()))
+						.build()
+				}
+			}
+			.build()
+
+		val repo = LNCrawlerRepository(cache, client)
+		val dummyManga = Manga(
+			id = 12345L,
+			title = "The Primal Hunter",
+			altTitles = emptySet(),
+			url = "https://lncrawler.monster/novels/the-primal-hunter/",
+			publicUrl = "https://lncrawler.monster/novels/the-primal-hunter/",
+			rating = 0f,
+			contentRating = null,
+			coverUrl = "",
+			tags = emptySet(),
+			state = null,
+			authors = emptySet(),
+			largeCoverUrl = null,
+			description = null,
+			chapters = null,
+			source = NovelParserSource.LNCRAWLER,
+		)
+		assertThrows(RuntimeException::class.java) {
+			runBlocking { repo.getDetailsImpl(dummyManga) }
+		}
+	}
+
+	@Test
 	fun testParseNovelAndSourceSlugs() {
 		val pair1 = repository.parseNovelAndSourceSlugs("https://lncrawler.monster/novels/the-primal-hunter/")
 		assertEquals("the-primal-hunter", pair1.first)
@@ -192,10 +289,10 @@ class LNCrawlerRepositoryTest {
 				"count": 2,
 				"results": [
 					{
-						"title": "The Primal Hunter",
 						"slug": "the-primal-hunter",
 						"avg_rating": 4.8,
-						"prefered_source": {
+						"suggested_source": {
+							"title": "The Primal Hunter",
 							"source_slug": "novelhulkcom",
 							"cover_min_url": "https://api.lncrawler.monster/media/covers/the-primal-hunter.min.jpg",
 							"cover_url": "https://api.lncrawler.monster/media/covers/the-primal-hunter.jpg",
@@ -204,10 +301,10 @@ class LNCrawlerRepositoryTest {
 						}
 					},
 					{
-						"title": "Shadow Slave",
 						"slug": "shadow-slave",
-						"avg_rating": 4.9,
-						"prefered_source": {
+						"avg_rating": null,
+						"suggested_source": {
+							"title": "Shadow Slave",
 							"source_slug": "novelfirenet",
 							"cover_min_url": "https://api.lncrawler.monster/media/covers/shadow-slave.min.jpg",
 							"authors": ["Guiltythree"],
@@ -223,10 +320,10 @@ class LNCrawlerRepositoryTest {
 				"count": 1,
 				"results": [
 					{
-						"title": "The Primal Hunter",
 						"slug": "the-primal-hunter",
 						"avg_rating": 4.8,
-						"prefered_source": {
+						"suggested_source": {
+							"title": "The Primal Hunter",
 							"source_slug": "novelhulkcom",
 							"cover_min_url": "https://api.lncrawler.monster/media/covers/the-primal-hunter.min.jpg",
 							"authors": ["Zogarth"],
@@ -239,17 +336,38 @@ class LNCrawlerRepositoryTest {
 
 		private fun buildNovelDetailJson(): String = """
 			{
-				"title": "The Primal Hunter",
 				"slug": "the-primal-hunter",
 				"avg_rating": 4.8,
-				"prefered_source": {
+				"suggested_source": {
+					"title": "The Primal Hunter",
 					"source_slug": "novelhulkcom",
+					"source_name": "Novel Hulk",
 					"cover_url": "https://api.lncrawler.monster/media/covers/the-primal-hunter.jpg"
 				},
 				"sources": [
 					{
 						"source_slug": "novelhulkcom",
-						"source_name": "Novel Hulk"
+						"source_name": "Novel Hulk",
+						"language": "en"
+					}
+				]
+			}
+		""".trimIndent()
+
+		private fun buildLegacyCatalogJson(): String = """
+			{
+				"count": 1,
+				"results": [
+					{
+						"title": "Legacy Novel",
+						"slug": "legacy-novel",
+						"avg_rating": 4.5,
+						"prefered_source": {
+							"source_slug": "legacysource",
+							"cover_min_url": "https://api.lncrawler.monster/media/covers/legacy.min.jpg",
+							"authors": ["Old Author"],
+							"tags": ["Classic"]
+						}
 					}
 				]
 			}

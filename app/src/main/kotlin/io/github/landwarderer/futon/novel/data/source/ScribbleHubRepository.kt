@@ -112,7 +112,7 @@ class ScribbleHubRepository(
 		val state = when {
 			statusText.contains("Completed", ignoreCase = true) -> MangaState.FINISHED
 			statusText.contains("Ongoing", ignoreCase = true) -> MangaState.ONGOING
-			statusText.contains("Hiatus", ignoreCase = true) -> MangaState.ABANDONED
+			statusText.contains("Hiatus", ignoreCase = true) -> MangaState.PAUSED
 			else -> manga.state
 		}
 

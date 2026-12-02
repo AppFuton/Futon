@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import org.json.JSONObject
+import org.json.JSONTokener
 import org.jsoup.nodes.Element
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
@@ -18,7 +19,11 @@ import org.koitharu.kotatsu.parsers.model.MangaPage
 import org.koitharu.kotatsu.parsers.model.MangaTag
 import org.koitharu.kotatsu.parsers.model.SortOrder
 import org.koitharu.kotatsu.parsers.util.longHashCode
+import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 class RanobesRepository(
 	cache: MemoryContentCache,
@@ -220,12 +225,8 @@ class RanobesRepository(
 	}
 
 	private suspend fun loadAllChapters(firstPageUrl: String, mainDoc: Element): List<MangaChapter> {
-		val firstDoc = runCatching { fetchDocument(firstPageUrl) }.getOrNull() ?: return parseChaptersFromDom(mainDoc)
-		val script = firstDoc.selectFirst("script:containsData(window.__DATA__)")?.data().orEmpty()
-		val match = Regex("""window\.__DATA__\s*=\s*(\{.*?\});""", RegexOption.DOT_MATCHES_ALL).find(script)
-			?: return parseChaptersFromDom(firstDoc).ifEmpty { parseChaptersFromDom(mainDoc) }
-
-		val firstJson = runCatching { JSONObject(match.groupValues[1]) }.getOrNull()
+		val firstDoc = runCatchingCancellable { fetchDocument(firstPageUrl) }.getOrNull() ?: return parseChaptersFromDom(mainDoc)
+		val firstJson = extractChaptersJson(firstDoc)
 			?: return parseChaptersFromDom(firstDoc).ifEmpty { parseChaptersFromDom(mainDoc) }
 
 		val pagesCount = firstJson.optInt("pages_count", 1)
@@ -243,13 +244,11 @@ class RanobesRepository(
 					async(Dispatchers.IO) {
 						semaphore.withPermit {
 							val pageUrl = "$baseUrl/chapters/$bookId/page/$pageNum/"
-							runCatching {
+							runCatchingCancellable {
 								val pageDoc = fetchDocument(pageUrl)
-								val pageScript = pageDoc.selectFirst("script:containsData(window.__DATA__)")?.data().orEmpty()
-								val pageMatch = Regex("""window\.__DATA__\s*=\s*(\{.*?\});""", RegexOption.DOT_MATCHES_ALL).find(pageScript)
-								if (pageMatch != null) {
-									val json = JSONObject(pageMatch.groupValues[1])
-									parseRawChaptersFromJson(json)
+								val pageJson = extractChaptersJson(pageDoc)
+								if (pageJson != null) {
+									parseRawChaptersFromJson(pageJson)
 								} else {
 									emptyList()
 								}
@@ -279,6 +278,65 @@ class RanobesRepository(
 		}
 	}
 
+	private fun extractChaptersJson(doc: Element): JSONObject? {
+		val dataEl = doc.selectFirst("#chapters-data, script[id='chapters-data']")
+		val jsonText = dataEl?.data()?.ifEmpty { null } ?: dataEl?.html()?.ifEmpty { null }
+		if (!jsonText.isNullOrEmpty()) {
+			val parsed = runCatching { JSONObject(jsonText) }.getOrNull()
+			if (parsed != null) return parsed
+		}
+
+		val script = doc.selectFirst("script:containsData(window.__DATA__)")?.data().orEmpty()
+		val objMatch = Regex("""window\.__DATA__\s*=\s*(\{.*?\})\s*;""", RegexOption.DOT_MATCHES_ALL).find(script)
+		if (objMatch != null) {
+			val parsed = runCatching { JSONObject(objMatch.groupValues[1]) }.getOrNull()
+			if (parsed != null) return parsed
+		}
+
+		val parseMatch = Regex(
+			"""window\.__DATA__\s*=\s*JSON\.parse\(\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')\s*\)\s*;?""",
+			RegexOption.DOT_MATCHES_ALL,
+		).find(script)
+		if (parseMatch != null) {
+			val decoded = decodeJsStringLiteral(parseMatch.groupValues[1])
+			val parsed = decoded?.let { runCatching { JSONObject(it) }.getOrNull() }
+			if (parsed != null) return parsed
+		}
+
+		return null
+	}
+
+	private fun decodeJsStringLiteral(literal: String): String? {
+		if (literal.length < 2) return null
+		return when (literal.first()) {
+			'"' -> runCatching { JSONTokener(literal).nextValue() as? String }.getOrNull()
+			'\'' -> {
+				val inner = literal.substring(1, literal.length - 1)
+				val sb = StringBuilder(inner.length)
+				var i = 0
+				while (i < inner.length) {
+					val c = inner[i]
+					if (c == '\\' && i + 1 < inner.length) {
+						val next = inner[i + 1]
+						when (next) {
+							'\'' -> { sb.append('\''); i += 2 }
+							'"' -> { sb.append("\\\""); i += 2 }
+							else -> { sb.append(c).append(next); i += 2 }
+						}
+					} else if (c == '"') {
+						sb.append("\\\"")
+						i++
+					} else {
+						sb.append(c)
+						i++
+					}
+				}
+				runCatching { JSONTokener("\"$sb\"").nextValue() as? String }.getOrNull()
+			}
+			else -> null
+		}
+	}
+
 	private data class RawChapter(
 		val id: Long,
 		val title: String,
@@ -295,14 +353,33 @@ class RanobesRepository(
 			if (link.isEmpty()) continue
 			val title = obj.optString("title").trim().ifEmpty { "Chapter" }
 			val id = obj.optLong("id", 0L)
-			val date = obj.optLong("date", 0L)
+			val date = parseTimestamp(obj.opt("date"))
 			result.add(RawChapter(id = id, title = title, link = link, date = date))
 		}
 		return result
 	}
 
+	private fun parseTimestamp(rawDate: Any?): Long {
+		when (rawDate) {
+			is Number -> return rawDate.toLong()
+			is String -> {
+				val str = rawDate.trim()
+				val numeric = str.toLongOrNull()
+				if (numeric != null) return numeric
+				try {
+					val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
+						timeZone = TimeZone.getTimeZone("UTC")
+					}
+					val parsed = format.parse(str)
+					if (parsed != null) return parsed.time / 1000L
+				} catch (_: Exception) {}
+			}
+		}
+		return 0L
+	}
+
 	private fun parseChaptersFromDom(doc: Element): List<MangaChapter> {
-		val chapterLinks = doc.select("#chapters-list a, .chapters-scroll a, .chapters-list a, a.chapter-item")
+		val chapterLinks = doc.select(".cat_block a, .cat_line a, #chapters-list a, .chapters-scroll a, .chapters-list a, a.chapter-item")
 		return chapterLinks.mapIndexed { index, a ->
 			val rawHref = a.absUrl("href").ifEmpty { a.attr("href") }
 			val chapUrl = sanitizeUrl(rawHref)

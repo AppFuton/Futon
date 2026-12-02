@@ -24,7 +24,7 @@ class CloudFlareInterceptor : Interceptor {
         // As a workaround, we need to manually decode the bytes to avoid the ICU "Bad position" bug
         // when running on Android 6.
         val protectionType = if (Build.VERSION.SDK_INT == 23) {
-            try {
+            val legacyDetected = try {
                 // Peek up to 512 bytes safely.
                 val bodyBytes = response.peekBody(512).bytes()
                 val bodyString = String(bodyBytes, Charsets.UTF_8)
@@ -47,6 +47,11 @@ class CloudFlareInterceptor : Interceptor {
                 e.printStackTraceDebug("CloudFlareInterceptor")
                 CloudFlareHelper.PROTECTION_NOT_DETECTED
             }
+            if (legacyDetected != CloudFlareHelper.PROTECTION_NOT_DETECTED) {
+                legacyDetected
+            } else {
+                detectErrorChallenge(response)
+            }
         } else {
             // Standard path for Android 7.0+
             val detected = try {
@@ -61,17 +66,8 @@ class CloudFlareInterceptor : Interceptor {
             }
             if (detected != CloudFlareHelper.PROTECTION_NOT_DETECTED) {
                 detected
-            } else if (response.code == 403 || response.code == 503) {
-                val cfMitigated = response.header("cf-mitigated")
-                val server = response.header("server")
-                val isCf = response.header("cf-ray") != null || server?.contains("cloudflare", ignoreCase = true) == true
-                if (isCf && cfMitigated?.contains("challenge", ignoreCase = true) == true) {
-                    CloudFlareHelper.PROTECTION_CAPTCHA
-                } else {
-                    CloudFlareHelper.PROTECTION_NOT_DETECTED
-                }
             } else {
-                CloudFlareHelper.PROTECTION_NOT_DETECTED
+                detectErrorChallenge(response)
             }
         }
 
@@ -92,6 +88,45 @@ class CloudFlareInterceptor : Interceptor {
             )
 
             else -> response
+        }
+    }
+
+    private fun detectErrorChallenge(response: Response): Int {
+        if (response.code != 403 && response.code != 503) {
+            return CloudFlareHelper.PROTECTION_NOT_DETECTED
+        }
+        val cfMitigated = response.header("cf-mitigated")
+        val server = response.header("server").orEmpty()
+        val isCf = response.header("cf-ray") != null || server.contains("cloudflare", ignoreCase = true)
+        val isDdosGuard = server.contains("ddos-guard", ignoreCase = true)
+
+        if (isDdosGuard || (isCf && cfMitigated?.contains("challenge", ignoreCase = true) == true)) {
+            return CloudFlareHelper.PROTECTION_CAPTCHA
+        }
+
+        val peekString = try {
+            val bodyBytes = response.peekBody(2048).bytes()
+            String(bodyBytes, Charsets.UTF_8)
+        } catch (e: Exception) {
+            null
+        } ?: return CloudFlareHelper.PROTECTION_NOT_DETECTED
+
+        return when {
+            peekString.contains("blocked_why_headline", ignoreCase = true) ||
+                peekString.contains("cf-error-details", ignoreCase = true) -> {
+                CloudFlareHelper.PROTECTION_BLOCKED
+            }
+            peekString.contains("Just a moment", ignoreCase = true) ||
+                peekString.contains("cf-challenge", ignoreCase = true) ||
+                peekString.contains("browser_check", ignoreCase = true) ||
+                peekString.contains("vb_challenge", ignoreCase = true) ||
+                peekString.contains("custom_captcha", ignoreCase = true) ||
+                peekString.contains("challenge-platform", ignoreCase = true) ||
+                peekString.contains("__cf_chl", ignoreCase = true) ||
+                peekString.contains("turnstile", ignoreCase = true) -> {
+                CloudFlareHelper.PROTECTION_CAPTCHA
+            }
+            else -> CloudFlareHelper.PROTECTION_NOT_DETECTED
         }
     }
 

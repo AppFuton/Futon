@@ -72,29 +72,45 @@ class LNCrawlerRepository(
 
 		for (i in 0 until results.length()) {
 			val item = results.getJSONObject(i)
-			val title = item.optString("title").trim()
 			val slug = item.optString("slug").trim()
-			if (title.isEmpty() || slug.isEmpty()) continue
+			if (slug.isEmpty()) continue
+
+			val prefSource = item.optJSONObject("suggested_source") ?: item.optJSONObject("prefered_source")
+			val title = prefSource?.optString("title")?.trim().orEmpty().ifEmpty {
+				item.optString("title").trim()
+			}.ifEmpty {
+				slug.replace('-', ' ').split(' ')
+					.joinToString(" ") { word -> word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() } }
+			}
+			if (title.isEmpty()) continue
 
 			val novelUrl = "$baseUrl/novels/$slug/"
-			val prefSource = item.optJSONObject("prefered_source")
 			val coverUrl = prefSource?.optString("cover_min_url")?.ifEmpty { null }
-				?: prefSource?.optString("cover_url")?.ifEmpty { null }.orEmpty()
-			val rating = item.optDouble("avg_rating", 0.0).toFloat()
+				?: prefSource?.optString("cover_url")?.ifEmpty { null }
+				?: item.optString("cover_url").ifEmpty { null }.orEmpty()
+			val rating = if (item.isNull("avg_rating")) {
+				0f
+			} else {
+				item.optDouble("avg_rating", 0.0).toFloat().let {
+					if (it.isNaN() || it.isInfinite()) 0f else it
+				}
+			}
 
 			val authors = buildSet {
-				prefSource?.optJSONArray("authors")?.let { arr ->
-					for (j in 0 until arr.length()) {
-						val author = arr.optString(j).trim()
+				val arr = prefSource?.optJSONArray("authors") ?: item.optJSONArray("authors")
+				arr?.let {
+					for (j in 0 until it.length()) {
+						val author = it.optString(j).trim()
 						if (author.isNotEmpty()) add(author)
 					}
 				}
 			}
 
 			val tags = buildSet {
-				prefSource?.optJSONArray("tags")?.let { arr ->
-					for (j in 0 until arr.length()) {
-						val tag = arr.optString(j).trim()
+				val arr = prefSource?.optJSONArray("tags") ?: item.optJSONArray("tags")
+				arr?.let {
+					for (j in 0 until it.length()) {
+						val tag = it.optString(j).trim()
 						if (tag.isNotEmpty()) add(MangaTag(tag, tag, source))
 					}
 				}
@@ -128,59 +144,125 @@ class LNCrawlerRepository(
 		check(novelSlug.isNotEmpty()) { "Invalid novel slug from URL: ${manga.url}" }
 
 		val novelJson = JSONObject(fetchString("$apiUrl/novels/$novelSlug/"))
-		val title = novelJson.optString("title").trim().ifEmpty { manga.title }
-		val rating = novelJson.optDouble("avg_rating", manga.rating.toDouble()).toFloat()
+		val prefSource = novelJson.optJSONObject("suggested_source") ?: novelJson.optJSONObject("prefered_source")
+		val title = novelJson.optString("title").trim().ifEmpty {
+			prefSource?.optString("title")?.trim().orEmpty()
+		}.ifEmpty { manga.title }
 
-		val prefSource = novelJson.optJSONObject("prefered_source")
+		val rating = if (novelJson.isNull("avg_rating")) {
+			manga.rating
+		} else {
+			novelJson.optDouble("avg_rating", manga.rating.toDouble()).toFloat().let {
+				if (it.isNaN() || it.isInfinite()) manga.rating else it
+			}
+		}
+
 		val sourcesArr = novelJson.optJSONArray("sources")
+		val englishSourceSlug = sourcesArr?.let { arr ->
+			(0 until arr.length()).mapNotNull { idx ->
+				val s = arr.optJSONObject(idx)
+				if (s?.optString("language")?.equals("en", ignoreCase = true) == true) {
+					s.optString("source_slug").ifEmpty { null }
+				} else null
+			}.firstOrNull()
+		}
+
 		val targetSourceSlug = sourceSlug
 			?: prefSource?.optString("source_slug")?.ifEmpty { null }
+			?: englishSourceSlug
 			?: (if (sourcesArr != null && sourcesArr.length() > 0) sourcesArr.getJSONObject(0).optString("source_slug") else null)
 
 		if (targetSourceSlug.isNullOrEmpty()) {
 			return manga.copy(title = title, rating = rating, chapters = emptyList())
 		}
 
-		val sourceDetailJson = JSONObject(fetchString("$apiUrl/novels/$novelSlug/$targetSourceSlug/"))
-		val rawSynopsis = sourceDetailJson.optString("synopsis")
+		val sourceDetailJson = runCatchingCancellable {
+			JSONObject(fetchString("$apiUrl/novels/$novelSlug/$targetSourceSlug/"))
+		}.getOrElse {
+			val fallbackSlug = prefSource?.optString("source_slug")?.ifEmpty { null }
+			if (!fallbackSlug.isNullOrEmpty() && fallbackSlug != targetSourceSlug) {
+				runCatchingCancellable {
+					JSONObject(fetchString("$apiUrl/novels/$novelSlug/$fallbackSlug/"))
+				}.getOrNull()
+			} else {
+				null
+			}
+		}
+
+		val resolvedSourceSlug = sourceDetailJson?.optString("source_slug")?.ifEmpty { null } ?: targetSourceSlug
+		val finalTitle = title.ifEmpty {
+			sourceDetailJson?.optString("title")?.trim().orEmpty()
+		}.ifEmpty {
+			sourceDetailJson?.optString("novel_title")?.trim().orEmpty()
+		}.ifEmpty { manga.title }
+
+		val rawSynopsis = sourceDetailJson?.optString("synopsis").orEmpty()
 		val desc = if (rawSynopsis.isNotEmpty()) {
 			Jsoup.parse(rawSynopsis).text().trim()
 		} else {
 			manga.description
 		}
 
-		val cover = sourceDetailJson.optString("cover_url").ifEmpty {
-			prefSource?.optString("cover_url")?.ifEmpty { null } ?: manga.coverUrl
-		}
+		val cover = sourceDetailJson?.optString("cover_url")?.ifEmpty { null }
+			?: sourceDetailJson?.optString("cover_min_url")?.ifEmpty { null }
+			?: prefSource?.optString("cover_url")?.ifEmpty { null }
+			?: prefSource?.optString("cover_min_url")?.ifEmpty { null }
+			?: manga.coverUrl
 
 		val authors = buildSet {
-			sourceDetailJson.optJSONArray("authors")?.let { arr ->
-				for (i in 0 until arr.length()) {
-					val a = arr.optString(i).trim()
+			val arr = sourceDetailJson?.optJSONArray("authors") ?: prefSource?.optJSONArray("authors")
+			arr?.let {
+				for (i in 0 until it.length()) {
+					val a = it.optString(i).trim()
 					if (a.isNotEmpty()) add(a)
 				}
 			}
 		}.ifEmpty { manga.authors }
 
 		val tags = buildSet {
-			sourceDetailJson.optJSONArray("tags")?.let { arr ->
-				for (i in 0 until arr.length()) {
-					val t = arr.optString(i).trim()
+			val arr = sourceDetailJson?.optJSONArray("tags") ?: prefSource?.optJSONArray("tags")
+			arr?.let {
+				for (i in 0 until it.length()) {
+					val t = it.optString(i).trim()
 					if (t.isNotEmpty()) add(MangaTag(t, t, source))
 				}
 			}
 		}.ifEmpty { manga.tags }
 
-		val statusStr = sourceDetailJson.optString("status")
+		val statusStr = sourceDetailJson?.optString("status").orEmpty()
 		val state = when {
 			statusStr.contains("Completed", ignoreCase = true) -> MangaState.FINISHED
 			statusStr.contains("Ongoing", ignoreCase = true) -> MangaState.ONGOING
-			statusStr.contains("Hiatus", ignoreCase = true) -> MangaState.ABANDONED
+			statusStr.contains("Hiatus", ignoreCase = true) -> MangaState.PAUSED
+			statusStr.contains("Cancelled", ignoreCase = true) -> MangaState.ABANDONED
 			else -> manga.state
 		}
 
-		val sourceName = sourceDetailJson.optString("source_name").ifEmpty { targetSourceSlug }
-		val firstPageJson = JSONObject(fetchString("$apiUrl/novels/$novelSlug/$targetSourceSlug/chapters/?page=1&page_size=500"))
+		val sourceName = sourceDetailJson?.optString("source_name")?.ifEmpty { null }
+			?: prefSource?.optString("source_name")?.ifEmpty { null }
+			?: resolvedSourceSlug
+
+		val chapters = fetchChapters(novelSlug, resolvedSourceSlug, sourceName)
+
+		return manga.copy(
+			title = finalTitle,
+			rating = rating,
+			description = desc,
+			coverUrl = cover,
+			largeCoverUrl = cover,
+			authors = authors,
+			tags = tags,
+			state = state,
+			chapters = chapters,
+		)
+	}
+
+	private suspend fun fetchChapters(
+		novelSlug: String,
+		sourceSlug: String,
+		sourceName: String,
+	): List<MangaChapter> {
+		val firstPageJson = JSONObject(fetchString("$apiUrl/novels/$novelSlug/$sourceSlug/chapters/?page=1&page_size=500"))
 		val totalPages = firstPageJson.optInt("total_pages", 1)
 
 		val allChapterObjs = ArrayList<JSONObject>()
@@ -194,25 +276,25 @@ class LNCrawlerRepository(
 			val remainingPages = coroutineScope {
 				(2..totalPages).map { p ->
 					async {
-						runCatching {
-							val pJson = JSONObject(fetchString("$apiUrl/novels/$novelSlug/$targetSourceSlug/chapters/?page=$p&page_size=500"))
-							val pArr = pJson.optJSONArray("chapters") ?: JSONArray()
-							(0 until pArr.length()).map { pArr.getJSONObject(it) }
-						}.getOrDefault(emptyList())
+						val pJson = JSONObject(fetchString("$apiUrl/novels/$novelSlug/$sourceSlug/chapters/?page=$p&page_size=500"))
+						val pArr = pJson.optJSONArray("chapters") ?: JSONArray()
+						(0 until pArr.length()).map { pArr.getJSONObject(it) }
 					}
 				}.awaitAll().flatten()
 			}
 			allChapterObjs.addAll(remainingPages)
 		}
 
-		val chapters = allChapterObjs.mapIndexed { index, c ->
+		return allChapterObjs.mapIndexed { index, c ->
 			val chapterId = c.optInt("chapter_id", index + 1)
-			val chapTitle = c.optString("title").trim().ifEmpty { "Chapter $chapterId" }
-			val chapUrl = "$apiUrl/novels/$novelSlug/$targetSourceSlug/chapter/$chapterId/"
+			val chapTitle = c.optString("title").trim()
+				.ifEmpty { c.optString("display_title").trim() }
+				.ifEmpty { "Chapter $chapterId" }
+			val chapUrl = "$apiUrl/novels/$novelSlug/$sourceSlug/chapter/$chapterId/"
 			val volume = c.optInt("volume", 0)
 
 			MangaChapter(
-				id = "${source.name}_${novelSlug}_${targetSourceSlug}_$chapterId".longHashCode(),
+				id = "${source.name}_${novelSlug}_${sourceSlug}_$chapterId".longHashCode(),
 				title = chapTitle,
 				number = chapterId.toFloat(),
 				volume = volume,
@@ -223,22 +305,16 @@ class LNCrawlerRepository(
 				branch = sourceName,
 			)
 		}
-
-		return manga.copy(
-			title = title,
-			rating = rating,
-			description = desc,
-			coverUrl = cover,
-			largeCoverUrl = cover,
-			authors = authors,
-			tags = tags,
-			state = state,
-			chapters = chapters,
-		)
 	}
 
 	public override suspend fun getPagesImpl(chapter: MangaChapter): List<MangaPage> {
-		val json = JSONObject(fetchString(chapter.url))
+		val url = when {
+			chapter.url.startsWith(apiUrl) -> chapter.url
+			chapter.url.startsWith(baseUrl) -> chapter.url.replace(baseUrl, apiUrl)
+			chapter.url.contains("/novels/") -> "$apiUrl${chapter.url.substring(chapter.url.indexOf("/novels/"))}"
+			else -> chapter.url
+		}
+		val json = JSONObject(fetchString(url))
 		val bodyHtml = json.optString("body")
 		val doc = Jsoup.parseBodyFragment(bodyHtml)
 		doc.select("script, style, iframe").remove()
