@@ -17,9 +17,9 @@ import javax.inject.Singleton
  * and JWT token at rest so background sync can run without persisting the Master Password.
  */
 @Singleton
-class AndroidKeystoreCipher @Inject constructor() {
+open class AndroidKeystoreCipher @Inject constructor() {
 
-	fun encrypt(plaintext: ByteArray): String {
+	open fun encrypt(plaintext: ByteArray): String {
 		val cipher = Cipher.getInstance(TRANSFORMATION)
 		cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
 		val iv = cipher.iv
@@ -27,7 +27,7 @@ class AndroidKeystoreCipher @Inject constructor() {
 		return "${iv.toByteString().base64()}.${ciphertext.toByteString().base64()}"
 	}
 
-	fun decrypt(encoded: String): ByteArray {
+	open fun decrypt(encoded: String): ByteArray {
 		val parts = encoded.split('.')
 		require(parts.size == 2) { "Malformed keystore blob" }
 		val iv = parts[0].decodeBase64()?.toByteArray()
@@ -39,7 +39,7 @@ class AndroidKeystoreCipher @Inject constructor() {
 		return cipher.doFinal(ciphertext)
 	}
 
-	fun deleteKey() {
+	open fun deleteKey() {
 		val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
 		if (keyStore.containsAlias(KEY_ALIAS)) {
 			keyStore.deleteEntry(KEY_ALIAS)

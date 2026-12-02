@@ -23,6 +23,9 @@ abstract class FavouriteCategoriesDao {
 	@Query("SELECT * FROM favourite_categories WHERE category_id = :id")
 	abstract suspend fun findIncludingDeleted(id: Int): FavouriteCategoryEntity?
 
+	@Query("SELECT * FROM favourite_categories WHERE sync_id = :syncId LIMIT 1")
+	abstract suspend fun findBySyncIdIncludingDeleted(syncId: String): FavouriteCategoryEntity?
+
 	@Query("SELECT * FROM favourite_categories WHERE deleted_at = 0 ORDER BY sort_key")
 	abstract fun observeAll(): Flow<List<FavouriteCategoryEntity>>
 
@@ -35,24 +38,45 @@ abstract class FavouriteCategoriesDao {
 	@Insert(onConflict = OnConflictStrategy.ABORT)
 	abstract suspend fun insert(category: FavouriteCategoryEntity): Long
 
-	suspend fun delete(id: Long) = setDeletedAt(id, System.currentTimeMillis())
+	suspend fun delete(id: Long) {
+		val now = System.currentTimeMillis()
+		setDeletedAt(id, now, now)
+	}
 
-	suspend fun markDeleted(id: Long, deletedAt: Long) = setDeletedAt(id, deletedAt)
+	suspend fun markDeleted(id: Long, deletedAt: Long) = setDeletedAt(id, deletedAt, deletedAt)
 
-	@Query("UPDATE favourite_categories SET title = :title, `order` = :order, `track` = :tracker, `show_in_lib` = :onShelf WHERE category_id = :id")
-	abstract suspend fun update(id: Long, title: String, order: String, tracker: Boolean, onShelf: Boolean)
+	suspend fun update(id: Long, title: String, order: String, tracker: Boolean, onShelf: Boolean) =
+		updateImpl(id, title, order, tracker, onShelf, System.currentTimeMillis())
 
-	@Query("UPDATE favourite_categories SET `order` = :order WHERE category_id = :id")
-	abstract suspend fun updateOrder(id: Long, order: String)
+	suspend fun updateOrder(id: Long, order: String) =
+		updateOrderImpl(id, order, System.currentTimeMillis())
 
-	@Query("UPDATE favourite_categories SET `track` = :isEnabled WHERE category_id = :id")
-	abstract suspend fun updateTracking(id: Long, isEnabled: Boolean)
+	suspend fun updateTracking(id: Long, isEnabled: Boolean) =
+		updateTrackingImpl(id, isEnabled, System.currentTimeMillis())
 
-	@Query("UPDATE favourite_categories SET `show_in_lib` = :isEnabled WHERE category_id = :id")
-	abstract suspend fun updateVisibility(id: Long, isEnabled: Boolean)
+	suspend fun updateVisibility(id: Long, isEnabled: Boolean) =
+		updateVisibilityImpl(id, isEnabled, System.currentTimeMillis())
 
-	@Query("UPDATE favourite_categories SET sort_key = :sortKey WHERE category_id = :id")
-	abstract suspend fun updateSortKey(id: Long, sortKey: Int)
+	suspend fun updateSortKey(id: Long, sortKey: Int) =
+		updateSortKeyImpl(id, sortKey, System.currentTimeMillis())
+
+	@Query("UPDATE favourite_categories SET title = :title, `order` = :order, `track` = :tracker, `show_in_lib` = :onShelf, updated_at = :updatedAt WHERE category_id = :id")
+	protected abstract suspend fun updateImpl(id: Long, title: String, order: String, tracker: Boolean, onShelf: Boolean, updatedAt: Long)
+
+	@Query("UPDATE favourite_categories SET `order` = :order, updated_at = :updatedAt WHERE category_id = :id")
+	protected abstract suspend fun updateOrderImpl(id: Long, order: String, updatedAt: Long)
+
+	@Query("UPDATE favourite_categories SET `track` = :isEnabled, updated_at = :updatedAt WHERE category_id = :id")
+	protected abstract suspend fun updateTrackingImpl(id: Long, isEnabled: Boolean, updatedAt: Long)
+
+	@Query("UPDATE favourite_categories SET `show_in_lib` = :isEnabled, updated_at = :updatedAt WHERE category_id = :id")
+	protected abstract suspend fun updateVisibilityImpl(id: Long, isEnabled: Boolean, updatedAt: Long)
+
+	@Query("UPDATE favourite_categories SET sort_key = :sortKey, updated_at = :updatedAt WHERE category_id = :id")
+	protected abstract suspend fun updateSortKeyImpl(id: Long, sortKey: Int, updatedAt: Long)
+
+	@Query("DELETE FROM favourite_categories")
+	abstract suspend fun clear()
 
 	@Query("DELETE FROM favourite_categories WHERE deleted_at != 0 AND deleted_at < :maxDeletionTime")
 	abstract suspend fun gc(maxDeletionTime: Long)
@@ -71,6 +95,6 @@ abstract class FavouriteCategoriesDao {
 	@Upsert
 	abstract suspend fun upsert(entity: FavouriteCategoryEntity)
 
-	@Query("UPDATE favourite_categories SET deleted_at = :deletedAt WHERE category_id = :id")
-	protected abstract suspend fun setDeletedAt(id: Long, deletedAt: Long)
+	@Query("UPDATE favourite_categories SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE category_id = :id")
+	protected abstract suspend fun setDeletedAt(id: Long, deletedAt: Long, updatedAt: Long)
 }

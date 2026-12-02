@@ -2,10 +2,15 @@ package io.github.landwarderer.futon.favourites.data
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import io.github.landwarderer.futon.core.db.TABLE_FAVOURITE_CATEGORIES
+import java.util.UUID
 
-@Entity(tableName = TABLE_FAVOURITE_CATEGORIES)
+@Entity(
+	tableName = TABLE_FAVOURITE_CATEGORIES,
+	indices = [Index(value = ["sync_id"], unique = true)],
+)
 data class FavouriteCategoryEntity(
 	@PrimaryKey(autoGenerate = true)
 	@ColumnInfo(name = "category_id") val categoryId: Int,
@@ -16,6 +21,8 @@ data class FavouriteCategoryEntity(
 	@ColumnInfo(name = "track") val track: Boolean,
 	@ColumnInfo(name = "show_in_lib") val isVisibleInLibrary: Boolean,
 	@ColumnInfo(name = "deleted_at") val deletedAt: Long,
+	@ColumnInfo(name = "updated_at") val updatedAt: Long = createdAt,
+	@ColumnInfo(name = "sync_id") val syncId: String = UUID.randomUUID().toString(),
 ) {
 
 	override fun equals(other: Any?): Boolean {

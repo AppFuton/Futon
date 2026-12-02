@@ -1211,7 +1211,6 @@
     <string name="sync_passwords_do_not_match">Passwords do not match</string>
     <string name="sync_password_too_short_register">Master password must be at least 8 characters</string>
     <string name="sync_zk_notice">Zero-knowledge encryption: your master password never leaves this device and cannot be reset by the server.</string>
-    <string name="sync_use_credential_manager">Unlock with passkey or password manager</string>
     <string name="sync_signed_in_as">Signed in as %s</string>
     <string name="sync_not_signed_in">Not signed in</string>
     <string name="sync_sign_out">Sign out</string>
@@ -1235,8 +1234,8 @@
     <string name="sync_conflict_keep_local">Keep local (overwrite server)</string>
     <string name="sync_conflict_use_server">Use server (replace local)</string>
     <string name="sync_conflict_merge">Merge both (recommended)</string>
-    <string name="sync_biometric_unlock">Require passkey / biometric unlock</string>
-    <string name="sync_biometric_unlock_summary">Require fingerprint, face, or device credential for password rotation, recovery export, and vault restore</string>
+    <string name="sync_biometric_unlock">Confirm sensitive sync actions</string>
+    <string name="sync_biometric_unlock_summary">Prompt for fingerprint, face, or device lock screen before changing password, exporting a recovery kit, or restoring a snapshot</string>
     <string name="sync_change_password">Change master password</string>
     <string name="sync_change_password_summary">Atomically re-wrap your Vault Key without re-encrypting vault data</string>
     <string name="sync_old_password">Current master password</string>
@@ -1255,10 +1254,23 @@
     <string name="sync_restore_mode_merge">Merge with local data</string>
     <string name="sync_restore_mode_replace">Replace local data</string>
     <string name="sync_auth_verify_title">Verify identity</string>
-    <string name="sync_auth_verify_subtitle">Confirm with biometric or device passkey to access vault security controls</string>
+    <string name="sync_auth_verify_subtitle">Confirm with your device lock screen or biometric to continue</string>
     <string name="sync_snapshot_uploaded">Vault snapshot uploaded (v%d)</string>
     <string name="sync_snapshot_restored">Vault snapshot restored (v%d)</string>
     <string name="sync_snapshot_up_to_date">Vault snapshot is already up to date</string>
     <string name="sync_snapshot_none">No vault snapshot found on server yet</string>
     <string name="security_and_privacy">Security &amp; privacy</string>
+    <string name="sync_export_vault_file">Export encrypted vault file</string>
+    <string name="sync_export_vault_file_summary">Save an offline .futon-vault snapshot encrypted with your Vault Key</string>
+    <string name="sync_vault_file_saved">Encrypted vault snapshot saved</string>
+    <string name="sync_import_recovery_key">Restore from recovery kit</string>
+    <string name="sync_import_recovery_key_summary">Decrypt and restore a .futon-vault file using an offline recovery kit and code</string>
+    <string name="sync_recovery_restore_summary">Select your saved recovery kit JSON, your encrypted .futon-vault file, and enter your 64-character recovery code.</string>
+    <string name="sync_recovery_pick_kit">Select recovery kit (.json)</string>
+    <string name="sync_recovery_pick_vault">Select encrypted vault (.futon-vault)</string>
+    <string name="sync_recovery_code_hint">Recovery code</string>
+    <string name="sync_recovery_file_selected">File selected</string>
+    <string name="sync_recovery_restore_action">Restore</string>
+    <string name="sync_recovery_restore_missing_inputs">Select both files and enter your recovery code.</string>
+    <string name="sync_recovery_restored">Vault restored from recovery kit</string>
 </resources>

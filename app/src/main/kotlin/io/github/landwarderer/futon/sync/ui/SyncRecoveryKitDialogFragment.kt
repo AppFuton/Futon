@@ -1,12 +1,16 @@
 package io.github.landwarderer.futon.sync.ui
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.DialogInterface
+import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -42,7 +46,19 @@ class SyncRecoveryKitDialogFragment : AlertDialogFragment<DialogSyncRecoveryKitB
 			.setTitle(R.string.sync_recovery_title)
 			.setPositiveButton(android.R.string.copy) { _, _ ->
 				val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-				cm.setPrimaryClip(ClipData.newPlainText(getString(R.string.sync_recovery_title), code))
+				val clip = ClipData.newPlainText(getString(R.string.sync_recovery_title), code).apply {
+					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+						description.extras = PersistableBundle().apply {
+							val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+								ClipDescription.EXTRA_IS_SENSITIVE
+							} else {
+								"android.content.extra.IS_SENSITIVE"
+							}
+							putBoolean(key, true)
+						}
+					}
+				}
+				cm.setPrimaryClip(clip)
 				Toast.makeText(requireContext(), R.string.sync_recovery_copied, Toast.LENGTH_SHORT).show()
 			}
 			.setNeutralButton(R.string.sync_recovery_save_kit, null)
@@ -51,6 +67,7 @@ class SyncRecoveryKitDialogFragment : AlertDialogFragment<DialogSyncRecoveryKitB
 
 	override fun onStart() {
 		super.onStart()
+		dialog?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
 		(dialog as? AlertDialog)?.getButton(DialogInterface.BUTTON_NEUTRAL)?.setOnClickListener {
 			saveKitCall.launch("futon-recovery-kit.json")
 		}

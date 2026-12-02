@@ -1,9 +1,11 @@
 package io.github.landwarderer.futon.settings
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.FragmentResultListener
 import androidx.preference.Preference
 import androidx.preference.SwitchPreferenceCompat
@@ -36,12 +38,21 @@ import io.github.landwarderer.futon.sync.ui.SyncConflictDialogFragment
 import io.github.landwarderer.futon.sync.ui.SyncHostDialogFragment
 import io.github.landwarderer.futon.sync.ui.SyncPasswordRotateDialogFragment
 import io.github.landwarderer.futon.sync.ui.SyncRecoveryKitDialogFragment
+import io.github.landwarderer.futon.sync.ui.SyncRecoveryRestoreDialogFragment
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class SyncSettingsFragment : BasePreferenceFragment(R.string.sync_settings),
 	FragmentResultListener,
 	Preference.OnPreferenceChangeListener {
+
+	private val saveEncryptedVaultCall = registerForActivityResult(
+		ActivityResultContracts.CreateDocument("application/octet-stream"),
+	) { uri ->
+		if (uri != null) {
+			exportEncryptedVaultFile(uri)
+		}
+	}
 
 	@Inject
 	lateinit var syncSettings: SyncSettings
@@ -73,6 +84,11 @@ class SyncSettingsFragment : BasePreferenceFragment(R.string.sync_settings),
 		childFragmentManager.setFragmentResultListener(SyncConflictDialogFragment.REQUEST_KEY, viewLifecycleOwner, this)
 		childFragmentManager.setFragmentResultListener(
 			SyncPasswordRotateDialogFragment.REQUEST_KEY,
+			viewLifecycleOwner,
+			this,
+		)
+		childFragmentManager.setFragmentResultListener(
+			SyncRecoveryRestoreDialogFragment.REQUEST_KEY,
 			viewLifecycleOwner,
 			this,
 		)
@@ -158,6 +174,16 @@ class SyncSettingsFragment : BasePreferenceFragment(R.string.sync_settings),
 				true
 			}
 
+			KEY_EXPORT_VAULT_FILE -> {
+				runWithUnlockGate { saveEncryptedVaultCall.launch("futon-backup.futon-vault") }
+				true
+			}
+
+			KEY_IMPORT_RECOVERY -> {
+				SyncRecoveryRestoreDialogFragment.show(childFragmentManager)
+				true
+			}
+
 			else -> super.onPreferenceTreeClick(preference)
 		}
 	}
@@ -177,6 +203,12 @@ class SyncSettingsFragment : BasePreferenceFragment(R.string.sync_settings),
 				val newPwd = result.getString(SyncPasswordRotateDialogFragment.KEY_NEW_PASSWORD).orEmpty()
 				val confirmPwd = result.getString(SyncPasswordRotateDialogFragment.KEY_CONFIRM_PASSWORD).orEmpty()
 				rotatePassword(oldPwd, newPwd, confirmPwd)
+			}
+
+			SyncRecoveryRestoreDialogFragment.REQUEST_KEY -> {
+				if (result.getBoolean(SyncRecoveryRestoreDialogFragment.KEY_RESTORED, false)) {
+					Snackbar.make(listView, R.string.sync_recovery_restored, Snackbar.LENGTH_SHORT).show()
+				}
 			}
 		}
 	}
@@ -214,6 +246,7 @@ class SyncSettingsFragment : BasePreferenceFragment(R.string.sync_settings),
 			KEY_RESTORE_SNAPSHOT,
 			KEY_CHANGE_PASSWORD,
 			KEY_EXPORT_RECOVERY,
+			KEY_EXPORT_VAULT_FILE,
 		).forEach { key ->
 			findPreference<Preference>(key)?.isEnabled = signedIn
 		}
@@ -407,6 +440,23 @@ class SyncSettingsFragment : BasePreferenceFragment(R.string.sync_settings),
 		}
 	}
 
+	private fun exportEncryptedVaultFile(uri: Uri) {
+		viewLifecycleScope.launch {
+			runCatchingCancellable {
+				val blob = syncRepository.exportEncryptedSnapshotBytes()
+				withContext(Dispatchers.IO) {
+					val output = requireContext().contentResolver.openOutputStream(uri)
+						?: throw IllegalStateException("Unable to open output file")
+					output.use { it.write(blob) }
+				}
+				Snackbar.make(listView, R.string.sync_vault_file_saved, Snackbar.LENGTH_SHORT).show()
+			}.onFailure {
+				it.printStackTraceDebug()
+				Snackbar.make(listView, it.getDisplayMessage(resources), Snackbar.LENGTH_LONG).show()
+			}
+		}
+	}
+
 	private companion object {
 		const val KEY_ACCOUNT = "sync_account"
 		const val KEY_STATUS = "sync_status"
@@ -419,5 +469,7 @@ class SyncSettingsFragment : BasePreferenceFragment(R.string.sync_settings),
 		const val KEY_BIOMETRIC_UNLOCK = "sync_biometric_unlock"
 		const val KEY_CHANGE_PASSWORD = "sync_change_password"
 		const val KEY_EXPORT_RECOVERY = "sync_export_recovery"
+		const val KEY_EXPORT_VAULT_FILE = "sync_export_vault_file"
+		const val KEY_IMPORT_RECOVERY = "sync_import_recovery"
 	}
 }

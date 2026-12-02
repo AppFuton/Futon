@@ -54,9 +54,20 @@ class VaultKeyStore @Inject constructor(
 	val sessionState: StateFlow<SyncSessionState> = _sessionState.asStateFlow()
 
 	var syncUrl: String
-		get() = prefs.getString(KEY_SYNC_URL, null)?.takeIf { it.isNotBlank() } ?: defaultSyncUrl
+		get() {
+			val stored = prefs.getString(KEY_SYNC_URL, null)?.trim()?.trimEnd('/')
+			return if (!stored.isNullOrBlank() && stored.startsWith("https://", ignoreCase = true)) {
+				stored
+			} else {
+				defaultSyncUrl
+			}
+		}
 		set(value) {
-			prefs.edit { putString(KEY_SYNC_URL, value.trim().trimEnd('/')) }
+			val normalized = value.trim().trimEnd('/')
+			require(normalized.startsWith("https://", ignoreCase = true)) {
+				"Sync server URL must use HTTPS"
+			}
+			prefs.edit { putString(KEY_SYNC_URL, normalized) }
 			refreshState()
 		}
 
@@ -142,6 +153,7 @@ class VaultKeyStore @Inject constructor(
 			cachedToken.set(it)
 		}.onFailure {
 			it.printStackTraceDebug()
+			handleKeystoreDecryptFailure()
 		}.getOrNull()
 	}
 
@@ -155,7 +167,15 @@ class VaultKeyStore @Inject constructor(
 			refreshState()
 		}.onFailure {
 			it.printStackTraceDebug()
+			handleKeystoreDecryptFailure()
 		}.getOrNull()
+	}
+
+	fun getKnownBookmarkIds(): Set<String> =
+		prefs.getStringSet(KEY_KNOWN_BOOKMARKS, emptySet()).orEmpty().toSet()
+
+	fun saveKnownBookmarkIds(ids: Set<String>) {
+		prefs.edit { putStringSet(KEY_KNOWN_BOOKMARKS, ids.toSet()) }
 	}
 
 	fun updateToken(token: String) {
@@ -207,6 +227,7 @@ class VaultKeyStore @Inject constructor(
 			remove(KEY_ITEMS_SINCE_TS)
 			remove(KEY_LAST_LOCAL_PUSH_TS)
 			remove(KEY_LAST_SYNC_TS)
+			remove(KEY_KNOWN_BOOKMARKS)
 			remove(KEY_CONFLICT_VERSION)
 			remove(KEY_CONFLICT_TIME)
 			remove(KEY_CONFLICT_MESSAGE)
@@ -214,6 +235,11 @@ class VaultKeyStore @Inject constructor(
 		}
 		runCatchingCancellable { keystoreCipher.deleteKey() }.onFailure { it.printStackTraceDebug() }
 		refreshState()
+	}
+
+	private fun handleKeystoreDecryptFailure() {
+		clearSession()
+		setLastError("Sync credentials could not be unlocked on this device. Please sign in again.")
 	}
 
 	private fun refreshState() {
@@ -259,6 +285,7 @@ class VaultKeyStore @Inject constructor(
 		const val KEY_ITEMS_SINCE_TS = "items_since_ts"
 		const val KEY_LAST_LOCAL_PUSH_TS = "last_local_push_ts"
 		const val KEY_LAST_SYNC_TS = "last_sync_ts"
+		const val KEY_KNOWN_BOOKMARKS = "known_bookmark_ids"
 		const val KEY_AUTO_SYNC = "auto_sync"
 		const val KEY_BIOMETRIC_UNLOCK = "biometric_unlock"
 		const val KEY_CONFLICT_VERSION = "conflict_version"

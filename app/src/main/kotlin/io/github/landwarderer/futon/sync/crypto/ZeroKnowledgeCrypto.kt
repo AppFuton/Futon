@@ -65,6 +65,28 @@ class ZeroKnowledgeCrypto @Inject constructor(
 		return key
 	}
 
+	fun validateKdfParams(
+		kdfSaltBase64: String,
+		memoryKb: Int,
+		iterations: Int,
+		parallelism: Int,
+	): ByteArray {
+		require(memoryKb in MIN_KDF_MEMORY_KB..MAX_KDF_MEMORY_KB) {
+			"Argon2 memory ($memoryKb KB) outside allowed bounds ($MIN_KDF_MEMORY_KB..$MAX_KDF_MEMORY_KB)"
+		}
+		require(iterations in MIN_KDF_ITERATIONS..MAX_KDF_ITERATIONS) {
+			"Argon2 iterations ($iterations) outside allowed bounds ($MIN_KDF_ITERATIONS..$MAX_KDF_ITERATIONS)"
+		}
+		require(parallelism in MIN_KDF_PARALLELISM..MAX_KDF_PARALLELISM) {
+			"Argon2 parallelism ($parallelism) outside allowed bounds ($MIN_KDF_PARALLELISM..$MAX_KDF_PARALLELISM)"
+		}
+		val saltBytes = decodeBase64Strict(kdfSaltBase64, "kdf_salt")
+		require(saltBytes.size >= MIN_KDF_SALT_BYTES) {
+			"KDF salt length (${saltBytes.size} bytes) must be at least $MIN_KDF_SALT_BYTES bytes"
+		}
+		return saltBytes
+	}
+
 	suspend fun deriveKeys(
 		password: CharArray,
 		kdfSaltBase64: String,
@@ -72,7 +94,12 @@ class ZeroKnowledgeCrypto @Inject constructor(
 		iterations: Int = DEFAULT_KDF_ITERATIONS,
 		parallelism: Int = DEFAULT_KDF_PARALLELISM,
 	): DerivedMasterKeys {
-		val saltBytes = decodeBase64Strict(kdfSaltBase64, "kdf_salt")
+		val saltBytes = validateKdfParams(
+			kdfSaltBase64 = kdfSaltBase64,
+			memoryKb = memoryKb,
+			iterations = iterations,
+			parallelism = parallelism,
+		)
 		val passwordBytes = charsToUtf8(password)
 		var masterKey: ByteArray? = null
 		return try {
@@ -365,6 +392,14 @@ class ZeroKnowledgeCrypto @Inject constructor(
 		const val DEFAULT_KDF_MEMORY_KB = 65536
 		const val DEFAULT_KDF_ITERATIONS = 3
 		const val DEFAULT_KDF_PARALLELISM = 1
+
+		const val MIN_KDF_MEMORY_KB = 65536
+		const val MAX_KDF_MEMORY_KB = 524288
+		const val MIN_KDF_ITERATIONS = 3
+		const val MAX_KDF_ITERATIONS = 32
+		const val MIN_KDF_PARALLELISM = 1
+		const val MAX_KDF_PARALLELISM = 8
+		const val MIN_KDF_SALT_BYTES = 16
 
 		private const val ENVELOPE_VERSION = "v1"
 		private const val KEY_BYTES = 32

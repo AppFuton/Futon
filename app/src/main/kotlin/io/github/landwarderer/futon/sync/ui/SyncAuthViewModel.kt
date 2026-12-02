@@ -19,14 +19,9 @@ class SyncAuthViewModel @Inject constructor(
 ) : BaseViewModel() {
 
 	val onAccountAlreadyExists = MutableEventFlow<Unit>()
-	val onAuthSuccess = MutableEventFlow<AuthSuccessPayload>()
+	val onAuthSuccess = MutableEventFlow<Unit>()
 	val syncURL = MutableStateFlow(vaultKeyStore.syncUrl)
 	val isRegisterMode = MutableStateFlow(false)
-
-	data class AuthSuccessPayload(
-		val email: String,
-		val passwordForCredentialSave: String,
-	)
 
 	init {
 		if (vaultKeyStore.isSignedIn()) {
@@ -49,7 +44,7 @@ class SyncAuthViewModel @Inject constructor(
 				chars.fill('\u0000')
 			}
 			syncController.onSignedIn()
-			onAuthSuccess.call(AuthSuccessPayload(email = email.trim(), passwordForCredentialSave = password))
+			onAuthSuccess.call(Unit)
 		}
 	}
 }

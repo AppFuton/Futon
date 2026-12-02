@@ -13,13 +13,11 @@ import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.fragment.app.FragmentResultListener
-import androidx.lifecycle.lifecycleScope
 import androidx.transition.TransitionManager
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.transition.MaterialSharedAxis
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.launch
 import io.github.landwarderer.futon.R
 import io.github.landwarderer.futon.core.ui.BaseActivity
 import io.github.landwarderer.futon.core.ui.util.DefaultTextWatcher
@@ -52,7 +50,7 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 		viewBinding.buttonCancel.setOnClickListener(this)
 		viewBinding.buttonDone.setOnClickListener(this)
 		viewBinding.buttonSettings.setOnClickListener(this)
-		viewBinding.buttonCredentialManager.setOnClickListener(this)
+		viewBinding.buttonRecoveryRestore.setOnClickListener(this)
 		viewBinding.toggleMode.addOnButtonCheckedListener(this)
 		viewBinding.editEmail.addTextChangedListener(this)
 		viewBinding.editPassword.addTextChangedListener(this)
@@ -69,6 +67,11 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 		}
 
 		supportFragmentManager.setFragmentResultListener(SyncHostDialogFragment.REQUEST_KEY, this, this)
+		supportFragmentManager.setFragmentResultListener(
+			SyncRecoveryRestoreDialogFragment.REQUEST_KEY,
+			this,
+			this,
+		)
 		if (savedInstanceState == null) {
 			setPage(PAGE_EMAIL)
 		} else {
@@ -121,24 +124,25 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 				SyncHostDialogFragment.show(supportFragmentManager, viewModel.syncURL.value)
 			}
 
-			R.id.button_credential_manager -> {
-				lifecycleScope.launch {
-					val saved = CredentialUnlockHelper.requestSavedCredential(this@SyncAuthActivity)
-					if (saved != null) {
-						viewBinding.editEmail.setText(saved.email)
-						viewBinding.editPassword.setText(saved.password)
-						viewModel.isRegisterMode.value = false
-						viewBinding.toggleMode.check(R.id.button_mode_signin)
-						viewModel.authenticate(saved.email, saved.password)
-					}
-				}
+			R.id.button_recovery_restore -> {
+				SyncRecoveryRestoreDialogFragment.show(supportFragmentManager)
 			}
 		}
 	}
 
 	override fun onFragmentResult(requestKey: String, result: Bundle) {
-		val syncURL = result.getString(SyncHostDialogFragment.KEY_SYNC_URL) ?: return
-		viewModel.syncURL.value = syncURL
+		when (requestKey) {
+			SyncHostDialogFragment.REQUEST_KEY -> {
+				val syncURL = result.getString(SyncHostDialogFragment.KEY_SYNC_URL) ?: return
+				viewModel.syncURL.value = syncURL
+			}
+
+			SyncRecoveryRestoreDialogFragment.REQUEST_KEY -> {
+				if (result.getBoolean(SyncRecoveryRestoreDialogFragment.KEY_RESTORED, false)) {
+					Toast.makeText(this, R.string.sync_recovery_restored, Toast.LENGTH_SHORT).show()
+				}
+			}
+		}
 	}
 
 	override fun afterTextChanged(s: Editable?) {
@@ -177,7 +181,6 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 	private fun onRegisterModeChanged(isRegister: Boolean) {
 		val onPasswordPage = viewBinding.layoutPassword.isVisible
 		viewBinding.layoutConfirmPassword.isVisible = onPasswordPage && isRegister
-		viewBinding.buttonCredentialManager.isVisible = !onPasswordPage && !isRegister
 		afterTextChanged(null)
 	}
 
@@ -188,7 +191,6 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 			editPassword.isEnabled = !isLoading
 			editConfirmPassword.isEnabled = !isLoading
 			toggleMode.isEnabled = !isLoading
-			buttonCredentialManager.isEnabled = !isLoading
 		}
 		afterTextChanged(null)
 		pageBackCallback.update()
@@ -205,7 +207,7 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 			buttonNext.isVisible = page == PAGE_EMAIL
 			buttonBack.isVisible = page == PAGE_PASSWORD
 			buttonSettings.isVisible = page == PAGE_EMAIL
-			buttonCredentialManager.isVisible = page == PAGE_EMAIL && !isRegister
+			buttonRecoveryRestore.isVisible = page == PAGE_EMAIL
 			buttonDone.isVisible = page == PAGE_PASSWORD
 			buttonCancel.isVisible = page == PAGE_EMAIL
 			layoutEmail.isVisible = page == PAGE_EMAIL
@@ -223,16 +225,9 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 			.show()
 	}
 
-	private fun onAuthSuccess(payload: SyncAuthViewModel.AuthSuccessPayload) {
-		lifecycleScope.launch {
-			CredentialUnlockHelper.savePasswordCredential(
-				activity = this@SyncAuthActivity,
-				email = payload.email,
-				password = payload.passwordForCredentialSave,
-			)
-			setResult(RESULT_OK)
-			finish()
-		}
+	private fun onAuthSuccess(unit: Unit) {
+		setResult(RESULT_OK)
+		finish()
 	}
 
 	private fun onAccountAlreadyExists() {

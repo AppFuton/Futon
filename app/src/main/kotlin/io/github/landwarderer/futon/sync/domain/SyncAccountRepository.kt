@@ -72,6 +72,12 @@ class SyncAccountRepository @Inject constructor(
 	) {
 		val normalizedEmail = crypto.normalizeEmail(email)
 		val params = api.getAuthParams(syncUrl, normalizedEmail)
+		crypto.validateKdfParams(
+			kdfSaltBase64 = params.kdfSalt,
+			memoryKb = params.kdfMemoryKb,
+			iterations = params.kdfIterations,
+			parallelism = params.kdfParallelism,
+		)
 		val derived = crypto.deriveKeys(
 			password = masterPassword,
 			kdfSaltBase64 = params.kdfSalt,
@@ -87,6 +93,12 @@ class SyncAccountRepository @Inject constructor(
 					email = normalizedEmail,
 					clientAuthKey = derived.clientAuthKeyBase64,
 				),
+			)
+			crypto.validateKdfParams(
+				kdfSaltBase64 = response.kdfSalt,
+				memoryKb = response.kdfMemoryKb,
+				iterations = response.kdfIterations,
+				parallelism = response.kdfParallelism,
 			)
 			val loginKeys = if (
 				response.kdfSalt == params.kdfSalt &&
@@ -140,6 +152,12 @@ class SyncAccountRepository @Inject constructor(
 		val token = checkNotNull(vaultKeyStore.getToken()) { "Not signed in" }
 		val userId = checkNotNull(vaultKeyStore.getUserId()) { "Missing user id" }
 		val me = api.me(syncUrl, token)
+		crypto.validateKdfParams(
+			kdfSaltBase64 = me.kdfSalt,
+			memoryKb = me.kdfMemoryKb,
+			iterations = me.kdfIterations,
+			parallelism = me.kdfParallelism,
+		)
 		val oldDerived = crypto.deriveKeys(
 			password = oldMasterPassword,
 			kdfSaltBase64 = me.kdfSalt,

@@ -195,4 +195,61 @@ class SyncServerApiTest {
 		assertEquals(3L, pushed.synced.first().version)
 		assertEquals(1700000007000L, pushed.serverTimestamp)
 	}
+
+	@Test
+	fun normalizeBaseUrl_rejectsHttpAndAllowsHttps() {
+		assertEquals("https://sync.example.com", createApi { error("unused") }.normalizeBaseUrl("https://sync.example.com/"))
+		assertEquals("https://sync.example.com", createApi { error("unused") }.normalizeBaseUrl("sync.example.com"))
+		try {
+			createApi { error("unused") }.normalizeBaseUrl("http://sync.example.com")
+			fail("Expected IllegalArgumentException for http://")
+		} catch (_: IllegalArgumentException) {
+		}
+	}
+
+	@Test
+	fun getItems_supportsCursorPaginationAndRejectsOversizedBody() = runTest {
+		val api = createApi { req ->
+			when (req.url.queryParameter("cursor")) {
+				null -> jsonResponse(
+					req,
+					200,
+					"""{"items":[{"id":"history:1","encrypted_payload":"v1.a.b","version":1,"created_at":10,"updated_at":10}],"server_timestamp":100,"next_cursor":"c2","has_more":true}""",
+				)
+
+				"c2" -> jsonResponse(
+					req,
+					200,
+					"""{"items":[{"id":"history:2","encrypted_payload":"v1.c.d","version":2,"created_at":20,"updated_at":20}],"server_timestamp":110,"has_more":false}""",
+				)
+
+				else -> error("Unexpected cursor")
+			}
+		}
+
+		val p1 = api.getItems("https://sync.example.com", "tok", sinceTimestampMs = 1L, limit = 1)
+		assertTrue(p1.hasMore)
+		assertEquals("c2", p1.nextCursor)
+
+		val p2 = api.getItems("https://sync.example.com", "tok", sinceTimestampMs = 1L, limit = 1, cursor = p1.nextCursor)
+		assertEquals(false, p2.hasMore)
+		assertEquals("history:2", p2.items.single().id)
+
+		val oversizedApi = createApi { req ->
+			val oversizedBody = ByteArray(SyncServerApi.MAX_JSON_RESPONSE_BYTES + 1) { 'a'.code.toByte() }
+			Response.Builder()
+				.request(req)
+				.protocol(Protocol.HTTP_1_1)
+				.code(200)
+				.message("OK")
+				.body(oversizedBody.toResponseBody("application/json".toMediaType()))
+				.build()
+		}
+		try {
+			oversizedApi.health("https://sync.example.com")
+			fail("Expected SyncApiException for oversized body")
+		} catch (e: SyncApiException) {
+			assertTrue(e.message!!.contains("exceeds"))
+		}
+	}
 }

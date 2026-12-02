@@ -13,7 +13,6 @@ conscrypt = "2.5.2"
 constraintlayout = "2.2.1"
 coreKtx = "1.17.0"
 coroutines = "1.10.2"
-credentials = "1.6.0"
 dagger = "2.57.2"
 decoroutinator = "2.5.7"
 desugar = "2.1.5"
@@ -68,8 +67,6 @@ adapterdelegates-viewbinding = { module = "com.hannesdorfmann:adapterdelegates4-
 androidx-activity = { module = "androidx.activity:activity-ktx", version.ref = "activity" }
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
-androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
-androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 argon2kt = { module = "com.lambdapioneer.argon2kt:argon2kt", version.ref = "argon2kt" }
 androidx-collection = { module = "androidx.collection:collection-ktx", version.ref = "collections" }
 androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version.ref = "constraintlayout" }

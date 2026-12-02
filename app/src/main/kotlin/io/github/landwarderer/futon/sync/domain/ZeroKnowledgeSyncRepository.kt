@@ -1,20 +1,14 @@
 package io.github.landwarderer.futon.sync.domain
 
-import android.content.Context
-import android.content.SharedPreferences
-import androidx.core.content.edit
 import androidx.room.withTransaction
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import io.github.landwarderer.futon.backups.data.BackupRepository
 import io.github.landwarderer.futon.core.db.MangaDatabase
 import io.github.landwarderer.futon.core.exceptions.SyncApiException
-import io.github.landwarderer.futon.core.util.ext.printStackTraceDebug
 import io.github.landwarderer.futon.sync.crypto.SyncConflictInfo
 import io.github.landwarderer.futon.sync.crypto.VaultKeyStore
 import io.github.landwarderer.futon.sync.crypto.ZeroKnowledgeCrypto
@@ -51,7 +45,6 @@ enum class ConflictResolution {
  */
 @Singleton
 class ZeroKnowledgeSyncRepository @Inject constructor(
-	@ApplicationContext context: Context,
 	private val api: SyncServerApi,
 	private val crypto: ZeroKnowledgeCrypto,
 	private val vaultKeyStore: VaultKeyStore,
@@ -61,8 +54,7 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 
 	private val syncMutex = Mutex()
 	private val remoteApplyDepth = AtomicInteger(0)
-	private val trackingPrefs: SharedPreferences =
-		context.getSharedPreferences(TRACKING_PREFS, Context.MODE_PRIVATE)
+	internal var transactionRunner: (suspend (suspend () -> Unit) -> Unit)? = null
 	private val json = Json {
 		ignoreUnknownKeys = true
 		encodeDefaults = true
@@ -84,14 +76,15 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 				val isInitialSync = vaultKeyStore.itemsSinceTimestamp == 0L
 				if (isInitialSync || includeVaultSnapshot) {
 					val meta = api.getVaultSyncMeta(syncUrl, token)
-					if (isInitialSync && meta.exists && vaultKeyStore.snapshotVersion == 0L) {
+					val localVersion = vaultKeyStore.snapshotVersion
+					if (meta.exists && (localVersion == 0L || (meta.version ?: 0L) > localVersion)) {
 						downloadAndRestoreSnapshotInternal(
 							syncUrl = syncUrl,
 							token = token,
 							userId = userId,
 							vaultKey = vaultKey,
 							isMerge = true,
-							forceDownload = true,
+							forceDownload = localVersion == 0L,
 						)
 					}
 				}
@@ -101,7 +94,9 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 				} else {
 					VaultSyncOutcome.UpToDate
 				}
-				vaultKeyStore.setLastError(null)
+				if (outcome !is VaultSyncOutcome.Conflict) {
+					vaultKeyStore.setLastError(null)
+				}
 				outcome
 			} catch (e: SyncApiException) {
 				if (e.code == HttpURLConnection.HTTP_UNAUTHORIZED) {
@@ -197,14 +192,21 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 						forceOverwrite = true,
 					)
 
-					ConflictResolution.USE_SERVER -> downloadAndRestoreSnapshotInternal(
-						syncUrl = syncUrl,
-						token = token,
-						userId = userId,
-						vaultKey = vaultKey,
-						isMerge = false,
-						forceDownload = true,
-					)
+					ConflictResolution.USE_SERVER -> {
+						val restored = downloadAndRestoreSnapshotInternal(
+							syncUrl = syncUrl,
+							token = token,
+							userId = userId,
+							vaultKey = vaultKey,
+							isMerge = false,
+							forceDownload = true,
+						)
+						if (restored is VaultSyncOutcome.Success) {
+							refreshBookmarkTrackingFromDb()
+							vaultKeyStore.lastLocalPushTimestamp = System.currentTimeMillis()
+						}
+						restored
+					}
 
 					ConflictResolution.MERGE -> {
 						downloadAndRestoreSnapshotInternal(
@@ -225,7 +227,9 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 						)
 					}
 				}
-				vaultKeyStore.setLastError(null)
+				if (outcome !is VaultSyncOutcome.Conflict) {
+					vaultKeyStore.setLastError(null)
+				}
 				outcome
 			} finally {
 				vaultKey.fill(0)
@@ -246,7 +250,26 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 		val compressed = crypto.decryptSnapshotBlob(vaultKey, encryptedBlob, userId)
 		val jsonBytes = ZstdCodec.decompress(compressed)
 		withRemoteApply {
-			backupRepository.restoreVaultSnapshotBytes(jsonBytes, isMerge)
+			backupRepository.restoreVaultSnapshotBytes(
+				jsonBytes = jsonBytes,
+				isMerge = isMerge,
+				applySettings = !isMerge,
+			)
+		}
+	}
+
+	/**
+	 * Exports all 11 sections into a Zstd-compressed, AES-256-GCM encrypted `.futon-vault` blob.
+	 */
+	suspend fun exportEncryptedSnapshotBytes(): ByteArray = withContext(Dispatchers.IO) {
+		val userId = checkNotNull(vaultKeyStore.getUserId()) { "Missing user id" }
+		val vaultKey = checkNotNull(vaultKeyStore.getVaultKey()) { "Vault is locked" }
+		try {
+			val jsonBytes = backupRepository.exportVaultSnapshotBytes()
+			val compressed = ZstdCodec.compress(jsonBytes, ZSTD_LEVEL)
+			crypto.encryptSnapshotBlob(vaultKey, compressed, userId)
+		} finally {
+			vaultKey.fill(0)
 		}
 	}
 
@@ -257,6 +280,18 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 		vaultKey: ByteArray,
 		forceOverwrite: Boolean,
 	): VaultSyncOutcome {
+		if (!forceOverwrite && vaultKeyStore.snapshotVersion == 0L) {
+			val meta = api.getVaultSyncMeta(syncUrl, token)
+			if (meta.exists) {
+				val info = SyncConflictInfo(
+					expectedVersion = meta.version ?: 0L,
+					detectedAt = System.currentTimeMillis(),
+					message = "Remote vault snapshot already exists (v${meta.version ?: 0L})",
+				)
+				vaultKeyStore.setConflict(info)
+				return VaultSyncOutcome.Conflict(info.expectedVersion, info.message)
+			}
+		}
 		val jsonBytes = backupRepository.exportVaultSnapshotBytes()
 		val compressed = ZstdCodec.compress(jsonBytes, ZSTD_LEVEL)
 		val encryptedBlob = crypto.encryptSnapshotBlob(vaultKey, compressed, userId)
@@ -315,7 +350,18 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 				val compressed = crypto.decryptSnapshotBlob(vaultKey, download.encryptedBlob, userId)
 				val jsonBytes = ZstdCodec.decompress(compressed)
 				withRemoteApply {
-					backupRepository.restoreVaultSnapshotBytes(jsonBytes, isMerge)
+					backupRepository.restoreVaultSnapshotBytes(
+						jsonBytes = jsonBytes,
+						isMerge = isMerge,
+						applySettings = !isMerge,
+					)
+				}
+				if (!isMerge) {
+					refreshBookmarkTrackingFromDb()
+				} else {
+					val merged = vaultKeyStore.getKnownBookmarkIds().toMutableSet()
+					collectCurrentBookmarkIds().forEach { merged.add(it) }
+					vaultKeyStore.saveKnownBookmarkIds(merged)
 				}
 				vaultKeyStore.snapshotVersion = download.version
 				vaultKeyStore.lastSyncTimestamp = System.currentTimeMillis()
@@ -336,27 +382,50 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 		vaultKey: ByteArray,
 	) {
 		val since = vaultKeyStore.itemsSinceTimestamp.takeIf { it > 0L }
-		val pullResponse = api.getItems(syncUrl, token, since)
-		if (pullResponse.items.isNotEmpty()) {
-			applyRemoteItems(pullResponse.items, userId, vaultKey)
+		val pulledItems = ArrayList<VaultItemDto>()
+		var pullServerTimestamp = vaultKeyStore.itemsSinceTimestamp
+		var nextCursor: String? = null
+		var pageCount = 0
+		while (true) {
+			val page = api.getItems(
+				baseUrl = syncUrl,
+				token = token,
+				sinceTimestampMs = since,
+				cursor = nextCursor,
+			)
+			pulledItems += page.items
+			if (page.serverTimestamp > pullServerTimestamp) {
+				pullServerTimestamp = page.serverTimestamp
+			}
+			pageCount++
+			if (!page.hasMore || page.nextCursor.isNullOrBlank()) {
+				break
+			}
+			check(pageCount < MAX_PULL_PAGES) {
+				"Exceeded maximum granular sync pages ($MAX_PULL_PAGES)"
+			}
+			nextCursor = page.nextCursor
+		}
+
+		if (pulledItems.isNotEmpty()) {
+			applyRemoteItems(pulledItems, userId, vaultKey)
+		}
+		if (pullServerTimestamp > vaultKeyStore.itemsSinceTimestamp) {
+			vaultKeyStore.itemsSinceTimestamp = pullServerTimestamp
 		}
 
 		val lastLocalPush = vaultKeyStore.lastLocalPushTimestamp
 		val pushStartTime = System.currentTimeMillis()
-		val outgoing = collectOutgoingItems(userId, vaultKey, lastLocalPush)
+		val (outgoing, currentBookmarkIds) = collectOutgoingItems(userId, vaultKey, lastLocalPush)
 
-		var latestTimestamp = pullResponse.serverTimestamp
 		if (outgoing.isNotEmpty()) {
 			val batches = chunkItemsForUpload(outgoing)
 			for (batch in batches) {
-				val pushResponse = api.postItems(syncUrl, token, PostItemsRequest(batch))
-				if (pushResponse.serverTimestamp > latestTimestamp) {
-					latestTimestamp = pushResponse.serverTimestamp
-				}
+				api.postItems(syncUrl, token, PostItemsRequest(batch))
 			}
 		}
 
-		vaultKeyStore.itemsSinceTimestamp = latestTimestamp
+		vaultKeyStore.saveKnownBookmarkIds(currentBookmarkIds)
 		vaultKeyStore.lastLocalPushTimestamp = pushStartTime
 		vaultKeyStore.lastSyncTimestamp = System.currentTimeMillis()
 		runGcAfterPush()
@@ -369,62 +438,113 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 	) {
 		val decryptedPayloads = ArrayList<Pair<VaultItemDto, GranularSyncItemPayload>>(remoteItems.size)
 		for (dto in remoteItems) {
-			val payload = runCatchingCancellable {
-				val plaintext = crypto.decryptEnvelope(
-					key = vaultKey,
-					envelope = dto.encryptedPayload,
-					aad = crypto.aadForItem(userId, dto.id),
-				)
-				json.decodeFromString(GranularSyncItemPayload.serializer(), plaintext.toString(Charsets.UTF_8))
-			}.onFailure {
-				it.printStackTraceDebug()
-			}.getOrNull() ?: continue
+			val plaintext = crypto.decryptEnvelope(
+				key = vaultKey,
+				envelope = dto.encryptedPayload,
+				aad = crypto.aadForItem(userId, dto.id),
+			)
+			val payload = json.decodeFromString(
+				GranularSyncItemPayload.serializer(),
+				plaintext.toString(Charsets.UTF_8),
+			)
 			decryptedPayloads += dto to payload
 		}
 		if (decryptedPayloads.isEmpty()) return
 
-		val knownBookmarks = getKnownBookmarkIds().toMutableSet()
+		// Apply categories before favourites so cross-device sync_id lookups resolve
+		val ordered = decryptedPayloads.sortedBy { (_, payload) ->
+			when (payload) {
+				is GranularSyncItemPayload.CategoryItem -> 0
+				is GranularSyncItemPayload.HistoryItem -> 1
+				is GranularSyncItemPayload.FavouriteItem -> 2
+				is GranularSyncItemPayload.BookmarkItem,
+				is GranularSyncItemPayload.BookmarkTombstone,
+				-> 3
+			}
+		}
+
+		val knownBookmarks = vaultKeyStore.getKnownBookmarkIds().toMutableSet()
 		withRemoteApply {
-			database.withTransaction {
-				for ((dto, payload) in decryptedPayloads) {
+			runInDbTransaction {
+				for ((dto, payload) in ordered) {
 					val remoteDeletedAt = dto.deletedAt
 					when (payload) {
 						is GranularSyncItemPayload.CategoryItem -> {
 							val cat = payload.category
-							val existing = database.getFavouriteCategoriesDao().findIncludingDeleted(cat.categoryId)
+							val syncId = cat.syncId ?: dto.id.removePrefix("category:")
+							val remoteUpdatedAt = maxOf(cat.updatedAt, payload.updatedAt)
 							val deletedAt = remoteDeletedAt ?: payload.deletedAt
+							val dao = database.getFavouriteCategoriesDao()
+							val existing = dao.findBySyncIdIncludingDeleted(syncId)
+							val existingTs = existing?.let { maxOf(it.updatedAt, it.deletedAt) } ?: -1L
 							if (deletedAt > 0L) {
-								if (existing != null) {
-									database.getFavouriteCategoriesDao().markDeleted(cat.categoryId.toLong(), deletedAt)
+								if (existing != null && existingTs <= deletedAt) {
+									dao.markDeleted(existing.categoryId.toLong(), deletedAt)
 								}
-							} else if (existing == null || existing.createdAt <= cat.createdAt || existing.deletedAt > 0L) {
-								database.getFavouriteCategoriesDao().upsert(cat.toEntity())
+							} else if (existing == null) {
+								dao.insert(
+									cat.toEntity(
+										localCategoryId = 0,
+										resolvedSyncId = syncId,
+									),
+								)
+							} else if (existingTs <= remoteUpdatedAt) {
+								dao.upsert(
+									cat.toEntity(
+										localCategoryId = existing.categoryId,
+										resolvedSyncId = syncId,
+									),
+								)
 							}
 						}
 
 						is GranularSyncItemPayload.HistoryItem -> {
 							val h = payload.history
 							val deletedAt = remoteDeletedAt ?: payload.deletedAt
-							val existing = database.getHistoryDao().find(h.mangaId)
+							val dao = database.getHistoryDao()
+							val existing = dao.findIncludingDeleted(h.mangaId)
+							val existingTs = existing?.let { maxOf(it.updatedAt, it.deletedAt) } ?: -1L
 							if (deletedAt > 0L) {
-								if (existing == null || existing.updatedAt <= deletedAt) {
-									database.getHistoryDao().markDeleted(h.mangaId, deletedAt)
+								if (existing != null && existingTs <= deletedAt) {
+									dao.markDeleted(h.mangaId, deletedAt)
 								}
-							} else if (existing == null || existing.updatedAt <= h.updatedAt) {
+							} else if (existing == null || existingTs <= h.updatedAt) {
 								upsertMangaBackup(h.manga)
-								database.getHistoryDao().upsert(h.toEntity())
+								dao.upsert(h.toEntity())
 							}
 						}
 
 						is GranularSyncItemPayload.FavouriteItem -> {
 							val f = payload.favourite
 							val deletedAt = remoteDeletedAt ?: payload.deletedAt
-							if (deletedAt > 0L) {
-								database.getFavouritesDao().markDeleted(f.mangaId, f.categoryId, deletedAt)
+							val categorySyncId = payload.categorySyncId ?: f.categorySyncId
+							val catDao = database.getFavouriteCategoriesDao()
+							val localCategory = if (!categorySyncId.isNullOrBlank()) {
+								catDao.findBySyncIdIncludingDeleted(categorySyncId)
 							} else {
+								catDao.findIncludingDeleted(f.categoryId.toInt())
+							} ?: continue
+							val localCategoryId = localCategory.categoryId.toLong()
+							val favDao = database.getFavouritesDao()
+							val existing = favDao.findIncludingDeleted(f.mangaId, localCategoryId)
+							val existingTs = existing?.let { maxOf(it.createdAt, it.deletedAt) } ?: -1L
+							if (deletedAt > 0L) {
+								if (existing != null && existingTs <= deletedAt) {
+									favDao.markDeleted(f.mangaId, localCategoryId, deletedAt)
+								}
+							} else if ((existing == null || existingTs <= f.createdAt) &&
+								(localCategory.deletedAt == 0L || localCategory.deletedAt < f.createdAt)
+							) {
 								upsertMangaBackup(f.manga)
-								database.getFavouritesDao().upsert(f.toEntity())
+								favDao.upsert(f.toEntity(localCategoryId = localCategoryId))
 							}
+						}
+
+						is GranularSyncItemPayload.BookmarkTombstone -> {
+							database.getBookmarksDao().delete(payload.pageId)
+							knownBookmarks.remove(
+								GranularSyncItemPayload.bookmarkId(payload.mangaId, payload.pageId),
+							)
 						}
 
 						is GranularSyncItemPayload.BookmarkItem -> {
@@ -446,21 +566,23 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 				}
 			}
 		}
-		saveKnownBookmarkIds(knownBookmarks)
+		vaultKeyStore.saveKnownBookmarkIds(knownBookmarks)
 	}
 
 	private suspend fun collectOutgoingItems(
 		userId: String,
 		vaultKey: ByteArray,
 		lastLocalPush: Long,
-	): List<VaultItemUpsertDto> {
+	): Pair<List<VaultItemUpsertDto>, Set<String>> {
 		val outgoing = ArrayList<VaultItemUpsertDto>()
 		val pushAll = lastLocalPush <= 0L
 
 		val categories = database.getFavouriteCategoriesDao().findAllIncludingDeleted()
+		val categorySyncIdByLocalId = HashMap<Long, String>(categories.size)
 		for (cat in categories) {
-			if (pushAll || cat.createdAt >= lastLocalPush || cat.deletedAt >= lastLocalPush) {
-				val id = GranularSyncItemPayload.categoryId(cat.categoryId)
+			categorySyncIdByLocalId[cat.categoryId.toLong()] = cat.syncId
+			if (pushAll || cat.createdAt >= lastLocalPush || cat.updatedAt >= lastLocalPush || cat.deletedAt >= lastLocalPush) {
+				val id = GranularSyncItemPayload.categoryId(cat.syncId)
 				val payload = GranularSyncItemPayload.CategoryItem(cat)
 				outgoing += encryptItemUpsert(
 					userId = userId,
@@ -491,8 +613,9 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 		val favourites = database.getFavouritesDao().findAllIncludingDeleted()
 		for (fav in favourites) {
 			val f = fav.favourite
+			val catSyncId = categorySyncIdByLocalId[f.categoryId] ?: continue
 			if (pushAll || f.createdAt >= lastLocalPush || f.deletedAt >= lastLocalPush) {
-				val id = GranularSyncItemPayload.favouriteId(f.mangaId, f.categoryId)
+				val id = GranularSyncItemPayload.favouriteId(f.mangaId, catSyncId)
 				val payload = GranularSyncItemPayload.FavouriteItem(fav)
 				outgoing += encryptItemUpsert(
 					userId = userId,
@@ -504,7 +627,7 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 			}
 		}
 
-		val previousBookmarkIds = getKnownBookmarkIds()
+		val previousBookmarkIds = vaultKeyStore.getKnownBookmarkIds()
 		val currentBookmarkIds = HashSet<String>()
 		val allBookmarks = collectAllBookmarks()
 		for ((mangaWithTags, entities) in allBookmarks) {
@@ -525,20 +648,35 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 		}
 		val now = System.currentTimeMillis()
 		for (removedId in previousBookmarkIds - currentBookmarkIds) {
-			val tombstone = encryptEnvelopeString(
+			val (mangaId, pageId) = GranularSyncItemPayload.parseBookmarkId(removedId) ?: continue
+			val tombstone = GranularSyncItemPayload.BookmarkTombstone(
+				mangaId = mangaId,
+				pageId = pageId,
+				deletedAt = now,
+			)
+			outgoing += encryptItemUpsert(
 				userId = userId,
 				vaultKey = vaultKey,
 				itemId = removedId,
-				plaintext = "{}".toByteArray(Charsets.UTF_8),
-			)
-			outgoing += VaultItemUpsertDto(
-				id = removedId,
-				encryptedPayload = tombstone,
+				payload = tombstone,
 				deletedAt = now,
 			)
 		}
-		saveKnownBookmarkIds(currentBookmarkIds)
-		return outgoing
+		return outgoing to currentBookmarkIds
+	}
+
+	private suspend fun refreshBookmarkTrackingFromDb() {
+		vaultKeyStore.saveKnownBookmarkIds(collectCurrentBookmarkIds())
+	}
+
+	private suspend fun collectCurrentBookmarkIds(): Set<String> {
+		val ids = HashSet<String>()
+		for ((_, entities) in collectAllBookmarks()) {
+			for (entity in entities) {
+				ids += GranularSyncItemPayload.bookmarkId(entity.mangaId, entity.pageId)
+			}
+		}
+		return ids
 	}
 
 	private suspend fun collectAllBookmarks(): List<Pair<io.github.landwarderer.futon.core.db.entity.MangaWithTags, List<io.github.landwarderer.futon.bookmarks.data.BookmarkEntity>>> {
@@ -604,10 +742,19 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 
 	private suspend fun runGcAfterPush() {
 		val maxDeletionTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7)
-		database.withTransaction {
+		runInDbTransaction {
 			database.getHistoryDao().gc(maxDeletionTime)
 			database.getFavouritesDao().gc(maxDeletionTime)
 			database.getFavouriteCategoriesDao().gc(maxDeletionTime)
+		}
+	}
+
+	private suspend fun runInDbTransaction(block: suspend () -> Unit) {
+		val customRunner = transactionRunner
+		if (customRunner != null) {
+			customRunner(block)
+		} else {
+			database.withTransaction { block() }
 		}
 	}
 
@@ -620,17 +767,9 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 		}
 	}
 
-	private fun getKnownBookmarkIds(): Set<String> =
-		trackingPrefs.getStringSet(KEY_KNOWN_BOOKMARKS, emptySet()).orEmpty()
-
-	private fun saveKnownBookmarkIds(ids: Set<String>) {
-		trackingPrefs.edit { putStringSet(KEY_KNOWN_BOOKMARKS, ids) }
-	}
-
 	private companion object {
 		const val ZSTD_LEVEL = 3
 		const val MAX_ITEMS_BATCH_BYTES = 1_500_000 // safely under 2 MB server limit
-		const val TRACKING_PREFS = "futon_sync_item_tracking"
-		const val KEY_KNOWN_BOOKMARKS = "known_bookmark_ids"
+		const val MAX_PULL_PAGES = 100
 	}
 }

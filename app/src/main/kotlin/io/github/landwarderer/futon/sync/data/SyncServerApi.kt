@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.Buffer
 import org.koitharu.kotatsu.parsers.util.await
 import io.github.landwarderer.futon.core.exceptions.SyncApiException
 import io.github.landwarderer.futon.core.network.BaseHttpClient
@@ -149,7 +150,7 @@ class SyncServerApi @Inject constructor(
 				in 200..299 -> {
 					val version = parseEtagVersion(response.header(HEADER_ETAG))
 						?: throw SyncApiException("Missing or invalid ETag header", response.code)
-					val blob = response.body.bytes()
+					val blob = readBodyBytesBounded(response, MAX_VAULT_BYTES)
 					VaultDownloadResult.Snapshot(version = version, encryptedBlob = blob)
 				}
 
@@ -184,11 +185,19 @@ class SyncServerApi @Inject constructor(
 		baseUrl: String,
 		token: String,
 		sinceTimestampMs: Long? = null,
+		limit: Int? = null,
+		cursor: String? = null,
 	): GetItemsResponse = withContext(Dispatchers.IO) {
 		val urlBuilder = normalizeBaseUrl(baseUrl).toHttpUrl().newBuilder()
 			.addPathSegments("api/items")
 		if (sinceTimestampMs != null && sinceTimestampMs > 0L) {
 			urlBuilder.addQueryParameter("since", sinceTimestampMs.toString())
+		}
+		if (limit != null && limit > 0) {
+			urlBuilder.addQueryParameter("limit", limit.toString())
+		}
+		if (!cursor.isNullOrBlank()) {
+			urlBuilder.addQueryParameter("cursor", cursor)
 		}
 		val request = Request.Builder()
 			.url(urlBuilder.build())
@@ -229,13 +238,38 @@ class SyncServerApi @Inject constructor(
 			if (!response.isSuccessful) {
 				throw parseError(response)
 			}
-			val raw = response.body.string()
+			val raw = readBodyBytesBounded(response, MAX_JSON_RESPONSE_BYTES).toString(Charsets.UTF_8)
 			json.decodeFromString(deserializer, raw)
 		}
 	}
 
+	private fun readBodyBytesBounded(response: Response, maxBytes: Int): ByteArray {
+		val body = response.body
+		val contentLength = body.contentLength()
+		if (contentLength > maxBytes) {
+			throw SyncApiException(
+				"Response size ($contentLength bytes) exceeds $maxBytes byte limit",
+				response.code,
+			)
+		}
+		val source = body.source()
+		val buffer = Buffer()
+		var total = 0L
+		while (true) {
+			val read = source.read(buffer, 8192L)
+			if (read == -1L) break
+			total += read
+			if (total > maxBytes) {
+				throw SyncApiException("Response exceeds $maxBytes byte limit", response.code)
+			}
+		}
+		return buffer.readByteArray()
+	}
+
 	private fun parseError(response: Response): SyncApiException {
-		val rawBody = runCatching { response.body.string() }.getOrNull().orEmpty()
+		val rawBody = runCatching {
+			readBodyBytesBounded(response, MAX_ERROR_BODY_BYTES).toString(Charsets.UTF_8)
+		}.getOrNull().orEmpty()
 		val parsedMessage = runCatching {
 			json.decodeFromString(ServerErrorResponse.serializer(), rawBody).error
 		}.getOrNull()
@@ -254,18 +288,24 @@ class SyncServerApi @Inject constructor(
 		return cleaned.toLongOrNull()
 	}
 
-	private fun normalizeBaseUrl(baseUrl: String): String {
+	internal fun normalizeBaseUrl(baseUrl: String): String {
 		val trimmed = baseUrl.trim().trimEnd('/')
-		return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-			trimmed
-		} else {
-			"https://$trimmed"
+		require(trimmed.isNotEmpty()) { "Sync server URL cannot be blank" }
+		val withScheme = when {
+			trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+			trimmed.contains("://") -> throw IllegalArgumentException("Sync server URL must use HTTPS")
+			else -> "https://$trimmed"
 		}
+		val parsed = withScheme.toHttpUrl()
+		require(parsed.isHttps) { "Sync server URL must use HTTPS" }
+		return withScheme
 	}
 
 	companion object {
 		const val MAX_VAULT_BYTES = 25 * 1024 * 1024
 		const val MAX_ITEMS_BYTES = 2 * 1024 * 1024
+		const val MAX_JSON_RESPONSE_BYTES = 16 * 1024 * 1024
+		private const val MAX_ERROR_BODY_BYTES = 64 * 1024
 		private const val HEADER_ETAG = "ETag"
 		private const val HEADER_IF_MATCH = "If-Match"
 		private const val HEADER_IF_NONE_MATCH = "If-None-Match"

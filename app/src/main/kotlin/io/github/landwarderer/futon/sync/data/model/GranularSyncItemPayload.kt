@@ -38,10 +38,12 @@ sealed interface GranularSyncItemPayload {
 	@SerialName("category")
 	data class CategoryItem(
 		@SerialName("category") val category: CategoryBackup,
+		@SerialName("updated_at") val updatedAt: Long = category.updatedAt,
 		@SerialName("deleted_at") val deletedAt: Long = 0L,
 	) : GranularSyncItemPayload {
 		constructor(entity: FavouriteCategoryEntity) : this(
 			category = CategoryBackup(entity),
+			updatedAt = entity.updatedAt,
 			deletedAt = entity.deletedAt,
 		)
 	}
@@ -50,10 +52,14 @@ sealed interface GranularSyncItemPayload {
 	@SerialName("favourite")
 	data class FavouriteItem(
 		@SerialName("favourite") val favourite: FavouriteBackup,
+		@SerialName("category_sync_id") val categorySyncId: String? = favourite.categorySyncId,
 		@SerialName("deleted_at") val deletedAt: Long = 0L,
 	) : GranularSyncItemPayload {
 		constructor(entity: FavouriteManga) : this(
 			favourite = FavouriteBackup(entity),
+			categorySyncId = entity.categories
+				.firstOrNull { it.categoryId.toLong() == entity.favourite.categoryId }?.syncId
+				?: entity.categories.firstOrNull()?.syncId,
 			deletedAt = entity.favourite.deletedAt,
 		)
 	}
@@ -83,10 +89,26 @@ sealed interface GranularSyncItemPayload {
 		)
 	}
 
+	@Serializable
+	@SerialName("bookmark_tombstone")
+	data class BookmarkTombstone(
+		@SerialName("manga_id") val mangaId: Long,
+		@SerialName("page_id") val pageId: Long,
+		@SerialName("deleted_at") val deletedAt: Long,
+	) : GranularSyncItemPayload
+
 	companion object {
 		fun historyId(mangaId: Long): String = "history:$mangaId"
-		fun categoryId(categoryId: Int): String = "category:$categoryId"
-		fun favouriteId(mangaId: Long, categoryId: Long): String = "favourite:$mangaId:$categoryId"
+		fun categoryId(syncId: String): String = "category:$syncId"
+		fun favouriteId(mangaId: Long, categorySyncId: String): String = "favourite:$mangaId:$categorySyncId"
 		fun bookmarkId(mangaId: Long, pageId: Long): String = "bookmark:$mangaId:$pageId"
+
+		fun parseBookmarkId(itemId: String): Pair<Long, Long>? {
+			val parts = itemId.split(':')
+			if (parts.size != 3 || parts[0] != "bookmark") return null
+			val mangaId = parts[1].toLongOrNull() ?: return null
+			val pageId = parts[2].toLongOrNull() ?: return null
+			return mangaId to pageId
+		}
 	}
 }

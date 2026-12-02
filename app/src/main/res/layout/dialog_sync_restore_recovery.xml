@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+	xmlns:android="http://schemas.android.com/apk/res/android"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:orientation="vertical"
+	android:paddingHorizontal="?dialogPreferredPadding"
+	android:paddingTop="@dimen/margin_normal">
+
+	<TextView
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:text="@string/sync_recovery_restore_summary"
+		android:textAppearance="?textAppearanceBodySmall"
+		android:textColor="?android:textColorSecondary" />
+
+	<com.google.android.material.button.MaterialButton
+		android:id="@+id/button_pick_kit"
+		style="?attr/materialButtonOutlinedStyle"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="12dp"
+		android:text="@string/sync_recovery_pick_kit" />
+
+	<TextView
+		android:id="@+id/text_kit_status"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="4dp"
+		android:textAppearance="?textAppearanceBodySmall"
+		android:textColor="?android:textColorSecondary" />
+
+	<com.google.android.material.button.MaterialButton
+		android:id="@+id/button_pick_vault"
+		style="?attr/materialButtonOutlinedStyle"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="8dp"
+		android:text="@string/sync_recovery_pick_vault" />
+
+	<TextView
+		android:id="@+id/text_vault_status"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="4dp"
+		android:textAppearance="?textAppearanceBodySmall"
+		android:textColor="?android:textColorSecondary" />
+
+	<com.google.android.material.textfield.TextInputLayout
+		android:id="@+id/layout_recovery_code"
+		style="?textInputOutlinedStyle"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="12dp">
+
+		<com.google.android.material.textfield.TextInputEditText
+			android:id="@+id/edit_recovery_code"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:fontFamily="monospace"
+			android:hint="@string/sync_recovery_code_hint"
+			android:inputType="textNoSuggestions|textVisiblePassword"
+			android:maxLines="2" />
+
+	</com.google.android.material.textfield.TextInputLayout>
+
+	<CheckBox
+		android:id="@+id/check_merge"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="8dp"
+		android:checked="true"
+		android:text="@string/sync_restore_mode_merge" />
+
+	<TextView
+		android:id="@+id/text_error"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="4dp"
+		android:textAppearance="?textAppearanceBodySmall"
+		android:textColor="?attr/colorError"
+		android:visibility="gone" />
+
+</LinearLayout>

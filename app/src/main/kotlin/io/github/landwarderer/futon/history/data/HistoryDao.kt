@@ -122,6 +122,9 @@ abstract class HistoryDao : MangaQueryBuilder.ConditionCallback {
 	@Query("SELECT * FROM history WHERE manga_id = :id AND deleted_at = 0")
 	abstract suspend fun find(id: Long): HistoryEntity?
 
+	@Query("SELECT * FROM history WHERE manga_id = :id")
+	abstract suspend fun findIncludingDeleted(id: Long): HistoryEntity?
+
 	@Query("SELECT * FROM history WHERE manga_id = :id AND deleted_at = 0")
 	abstract fun observe(id: Long): Flow<HistoryEntity?>
 
@@ -168,6 +171,9 @@ abstract class HistoryDao : MangaQueryBuilder.ConditionCallback {
 	suspend fun markDeleted(mangaId: Long, deletedAt: Long) = setDeletedAt(mangaId, deletedAt)
 
 	suspend fun recover(mangaId: Long) = setDeletedAt(mangaId, 0L)
+
+	@Query("DELETE FROM history")
+	abstract suspend fun clearAll()
 
 	@Query("DELETE FROM history WHERE deleted_at != 0 AND deleted_at < :maxDeletionTime")
 	abstract suspend fun gc(maxDeletionTime: Long)

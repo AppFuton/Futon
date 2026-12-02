@@ -112,6 +112,8 @@ data class VaultItemDto(
 data class GetItemsResponse(
 	@SerialName("items") val items: List<VaultItemDto>,
 	@SerialName("server_timestamp") val serverTimestamp: Long,
+	@SerialName("next_cursor") val nextCursor: String? = null,
+	@SerialName("has_more") val hasMore: Boolean = false,
 )
 
 @Serializable

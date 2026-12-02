@@ -108,15 +108,6 @@
 
 				</com.google.android.material.textfield.TextInputLayout>
 
-				<com.google.android.material.button.MaterialButton
-					android:id="@+id/button_credential_manager"
-					style="?attr/materialButtonOutlinedStyle"
-					android:layout_width="match_parent"
-					android:layout_height="wrap_content"
-					android:layout_marginTop="12dp"
-					android:text="@string/sync_use_credential_manager"
-					app:icon="@drawable/ic_lock" />
-
 				<com.google.android.material.textfield.TextInputLayout
 					android:id="@+id/layout_password"
 					style="?textInputOutlinedStyle"
@@ -178,6 +169,13 @@
 					android:layout_height="wrap_content"
 					android:layout_marginTop="8dp"
 					android:text="@string/server_address" />
+
+				<Button
+					android:id="@+id/button_recovery_restore"
+					style="?borderlessButtonStyle"
+					android:layout_width="wrap_content"
+					android:layout_height="wrap_content"
+					android:text="@string/sync_import_recovery_key" />
 
 			</LinearLayout>
 

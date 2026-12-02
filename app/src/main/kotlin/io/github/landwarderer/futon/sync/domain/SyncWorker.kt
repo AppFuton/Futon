@@ -73,7 +73,7 @@ class SyncWorker @AssistedInject constructor(
 				.setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
 				.setInputData(workDataOf(KEY_INCLUDE_SNAPSHOT to false))
 				.build()
-			workManager.enqueueUniqueWork(UNIQUE_SYNC_WORK, ExistingWorkPolicy.REPLACE, request)
+			workManager.enqueueUniqueWork(UNIQUE_SYNC_WORK, ExistingWorkPolicy.KEEP, request)
 		}
 
 		fun enqueueFullSync(workManager: WorkManager) {
@@ -82,7 +82,7 @@ class SyncWorker @AssistedInject constructor(
 				.setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
 				.setInputData(workDataOf(KEY_INCLUDE_SNAPSHOT to true))
 				.build()
-			workManager.enqueueUniqueWork(UNIQUE_SYNC_WORK, ExistingWorkPolicy.REPLACE, request)
+			workManager.enqueueUniqueWork(UNIQUE_SYNC_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
 		}
 
 		fun schedulePeriodicVaultSync(workManager: WorkManager) {

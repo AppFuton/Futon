@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import io.github.landwarderer.futon.favourites.data.FavouriteCategoryEntity
 import io.github.landwarderer.futon.list.domain.ListSortOrder
+import java.util.UUID
 
 @Serializable
 class CategoryBackup(
@@ -14,6 +15,8 @@ class CategoryBackup(
 	@SerialName("order") val order: String = ListSortOrder.NEWEST.name,
 	@SerialName("track") val track: Boolean = true,
 	@SerialName("show_in_lib") val isVisibleInLibrary: Boolean = true,
+	@SerialName("updated_at") val updatedAt: Long = createdAt,
+	@SerialName("sync_id") val syncId: String? = null,
 ) {
 
 	constructor(entity: FavouriteCategoryEntity) : this(
@@ -24,10 +27,15 @@ class CategoryBackup(
 		order = entity.order,
 		track = entity.track,
 		isVisibleInLibrary = entity.isVisibleInLibrary,
+		updatedAt = entity.updatedAt,
+		syncId = entity.syncId,
 	)
 
-	fun toEntity() = FavouriteCategoryEntity(
-		categoryId = categoryId,
+	fun toEntity(
+		localCategoryId: Int = categoryId,
+		resolvedSyncId: String = syncId ?: UUID.randomUUID().toString(),
+	) = FavouriteCategoryEntity(
+		categoryId = localCategoryId,
 		createdAt = createdAt,
 		sortKey = sortKey,
 		title = title,
@@ -35,5 +43,7 @@ class CategoryBackup(
 		track = track,
 		isVisibleInLibrary = isVisibleInLibrary,
 		deletedAt = 0L,
+		updatedAt = updatedAt,
+		syncId = resolvedSyncId,
 	)
 }

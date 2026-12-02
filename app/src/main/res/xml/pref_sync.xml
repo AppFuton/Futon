@@ -82,6 +82,18 @@
 			android:summary="@string/sync_export_recovery_key_summary"
 			android:title="@string/sync_export_recovery_key" />
 
+		<Preference
+			android:key="sync_export_vault_file"
+			android:persistent="false"
+			android:summary="@string/sync_export_vault_file_summary"
+			android:title="@string/sync_export_vault_file" />
+
+		<Preference
+			android:key="sync_import_recovery"
+			android:persistent="false"
+			android:summary="@string/sync_import_recovery_key_summary"
+			android:title="@string/sync_import_recovery_key" />
+
 	</PreferenceCategory>
 
 </PreferenceScreen>

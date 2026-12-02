@@ -84,6 +84,9 @@ abstract class FavouritesDao : MangaQueryBuilder.ConditionCallback {
 	@Query("SELECT * FROM favourites ORDER BY created_at DESC")
 	abstract suspend fun findAllIncludingDeleted(): List<FavouriteManga>
 
+	@Query("SELECT * FROM favourites WHERE manga_id = :mangaId AND category_id = :categoryId LIMIT 1")
+	abstract suspend fun findIncludingDeleted(mangaId: Long, categoryId: Long): FavouriteEntity?
+
 	@Query("SELECT DISTINCT manga_id FROM favourites WHERE deleted_at = 0 AND category_id IN (SELECT category_id FROM favourite_categories WHERE track = 1 AND deleted_at = 0)")
 	abstract suspend fun findIdsWithTrack(): LongArray
 
@@ -245,6 +248,9 @@ abstract class FavouritesDao : MangaQueryBuilder.ConditionCallback {
 		mangaId = mangaId,
 		deletedAt = 0L,
 	)
+
+	@Query("DELETE FROM favourites")
+	abstract suspend fun clear()
 
 	@Query("DELETE FROM favourites WHERE deleted_at != 0 AND deleted_at < :maxDeletionTime")
 	abstract suspend fun gc(maxDeletionTime: Long)

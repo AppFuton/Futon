@@ -155,4 +155,35 @@ class ZeroKnowledgeCryptoTest {
 			crypto.importRecoveryKit(kitJson, wrongKey)
 		}
 	}
+
+	@Test
+	fun validateKdfParams_enforcesFloorCeilingAndSaltLength() {
+		val validSalt = crypto.generateKdfSaltBase64()
+		crypto.validateKdfParams(validSalt, 65536, 3, 1)
+
+		// Memory below 64 MiB floor
+		assertThrows(IllegalArgumentException::class.java) {
+			crypto.validateKdfParams(validSalt, 8, 3, 1)
+		}
+		// Memory above ceiling
+		assertThrows(IllegalArgumentException::class.java) {
+			crypto.validateKdfParams(validSalt, 1_048_576, 3, 1)
+		}
+		// Iterations below floor
+		assertThrows(IllegalArgumentException::class.java) {
+			crypto.validateKdfParams(validSalt, 65536, 1, 1)
+		}
+		// Iterations above ceiling
+		assertThrows(IllegalArgumentException::class.java) {
+			crypto.validateKdfParams(validSalt, 65536, 64, 1)
+		}
+		// Parallelism below floor
+		assertThrows(IllegalArgumentException::class.java) {
+			crypto.validateKdfParams(validSalt, 65536, 3, 0)
+		}
+		// Salt shorter than 16 bytes
+		assertThrows(IllegalArgumentException::class.java) {
+			crypto.validateKdfParams("c2hvcnQ=", 65536, 3, 1)
+		}
+	}
 }
