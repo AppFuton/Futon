@@ -10,6 +10,8 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.koitharu.kotatsu.parsers.model.Manga
@@ -179,6 +181,109 @@ class KatNovelsRepositoryTest {
 
 		val html = pages.first().url
 		assertTrue("Locked chapter must show notification", html.contains("Locked Chapter"))
+	}
+
+	@Test
+	fun testFreeChapterWithoutCoinBadgeIsNotLockedAndPostsOmitHardcodedUserAgent() = runBlocking {
+		val seenPostUserAgents = mutableListOf<String?>()
+		val client = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				val req = chain.request()
+				if (req.method == "POST") {
+					seenPostUserAgents.add(req.header("User-Agent"))
+				}
+				val body = when {
+					req.url.toString().contains("ajax/chapters") -> """
+						<ul class="main version-chap">
+							<li class="wp-novel-chapter free-chap">
+								<a href="https://www.katnovels.com/novels/test/chapter-1/">Chapter 1: No Coin Badge</a>
+							</li>
+						</ul>
+					""".trimIndent()
+					else -> buildNovelDetailsHtml()
+				}
+				Response.Builder()
+					.request(req)
+					.protocol(Protocol.HTTP_1_1)
+					.code(200)
+					.message("OK")
+					.body(body.toResponseBody("text/html; charset=utf-8".toMediaType()))
+					.build()
+			}
+			.build()
+
+		val repo = KatNovelsRepository(cache, client)
+		val seed = Manga(
+			id = 1L,
+			title = "Test",
+			altTitles = emptySet(),
+			url = "https://www.katnovels.com/novels/test/",
+			publicUrl = "https://www.katnovels.com/novels/test/",
+			rating = 0f,
+			contentRating = null,
+			coverUrl = "",
+			tags = emptySet(),
+			state = null,
+			authors = emptySet(),
+			largeCoverUrl = null,
+			description = null,
+			chapters = null,
+			source = NovelParserSource.KATNOVELS,
+		)
+		val details = repo.getDetailsImpl(seed)
+		assertEquals(1, details.chapters?.size)
+		assertNull("Free chapter without .coin element must not be locked", details.chapters?.first()?.scanlator)
+		assertTrue(seenPostUserAgents.isNotEmpty())
+		assertTrue("POST requests must not hardcode User-Agent", seenPostUserAgents.all { it == null })
+	}
+
+	@Test
+	fun testFailedTocPagePropagatesError() {
+		val client = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				val url = chain.request().url.toString()
+				if (url.contains("ajax/chapters/?t=2")) {
+					Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(500)
+						.message("Server Error")
+						.body("error".toResponseBody("text/plain".toMediaType()))
+						.build()
+				} else {
+					val body = if (url.contains("ajax/chapters")) buildChaptersPage1Html() else buildNovelDetailsHtml()
+					Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(200)
+						.message("OK")
+						.body(body.toResponseBody("text/html; charset=utf-8".toMediaType()))
+						.build()
+				}
+			}
+			.build()
+
+		val repo = KatNovelsRepository(cache, client)
+		val seed = Manga(
+			id = 1L,
+			title = "Test",
+			altTitles = emptySet(),
+			url = "https://www.katnovels.com/novels/test/",
+			publicUrl = "https://www.katnovels.com/novels/test/",
+			rating = 0f,
+			contentRating = null,
+			coverUrl = "",
+			tags = emptySet(),
+			state = null,
+			authors = emptySet(),
+			largeCoverUrl = null,
+			description = null,
+			chapters = null,
+			source = NovelParserSource.KATNOVELS,
+		)
+		assertThrows(RuntimeException::class.java) {
+			runBlocking { repo.getDetailsImpl(seed) }
+		}
 	}
 
 	private fun buildCatalogHtml(): String = """

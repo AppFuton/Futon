@@ -106,4 +106,22 @@ class CloudFlareInterceptorTest {
 		assertEquals(200, response.code)
 		assertEquals("Hello World", response.body?.string())
 	}
+
+	@Test
+	fun test200OkWithChallengeMarkersPassesThrough() {
+		val bodyText = """{"text":"Just a moment, the turnstile and challenge-platform browser_check were mentioned."}"""
+		val client = createClient { request ->
+			Response.Builder()
+				.request(request)
+				.protocol(Protocol.HTTP_1_1)
+				.code(200)
+				.message("OK")
+				.body(bodyText.toResponseBody("application/json".toMediaType()))
+				.build()
+		}
+
+		val response = client.newCall(Request.Builder().url("https://example.com/api").build()).execute()
+		assertEquals(200, response.code)
+		assertEquals(bodyText, response.body?.string())
+	}
 }

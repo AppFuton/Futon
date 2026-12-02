@@ -3,7 +3,6 @@ package io.github.landwarderer.futon.novel.data.source
 import io.github.landwarderer.futon.core.cache.MemoryContentCache
 import io.github.landwarderer.futon.core.parser.CachingMangaRepository
 import io.github.landwarderer.futon.core.util.ext.printStackTraceDebug
-import io.github.landwarderer.futon.mihon.parsers.network.UserAgents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -47,6 +46,8 @@ abstract class BaseNovelRepository(
 
 	override suspend fun getRelatedMangaImpl(seed: Manga): List<Manga> = emptyList()
 
+	protected open val defaultUserAgent: String? = DEFAULT_USER_AGENT
+
 	protected suspend fun fetchDocument(
 		url: String,
 		headers: Map<String, String> = emptyMap(),
@@ -56,6 +57,8 @@ abstract class BaseNovelRepository(
 			.tag(MangaSource::class.java, source)
 			.header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
 			.header("Accept-Language", "en-US,en;q=0.9")
+
+		defaultUserAgent?.let { requestBuilder.header("User-Agent", it) }
 
 		for ((key, value) in headers) {
 			requestBuilder.header(key, value)
@@ -78,6 +81,8 @@ abstract class BaseNovelRepository(
 			.url(url)
 			.tag(MangaSource::class.java, source)
 			.header("Accept", "*/*")
+
+		defaultUserAgent?.let { requestBuilder.header("User-Agent", it) }
 
 		for ((key, value) in headers) {
 			requestBuilder.header(key, value)
@@ -105,6 +110,8 @@ abstract class BaseNovelRepository(
 			.header("Accept", "application/json, text/javascript, */*; q=0.01")
 			.header("Content-Type", "application/json;charset=UTF-8")
 
+		defaultUserAgent?.let { requestBuilder.header("User-Agent", it) }
+
 		for ((key, value) in headers) {
 			requestBuilder.header(key, value)
 		}
@@ -118,6 +125,7 @@ abstract class BaseNovelRepository(
 	}
 
 	companion object {
-		const val DEFAULT_USER_AGENT = UserAgents.CHROME_MOBILE
+		const val DEFAULT_USER_AGENT =
+			"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 	}
 }

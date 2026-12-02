@@ -59,13 +59,18 @@ data class MangaDetails(
         get() = manga.isNovel
 
     private val mergedManga by lazy {
-        manga.copy(
-            title = override?.title.ifNullOrEmpty { manga.title },
-            coverUrl = override?.coverUrl.ifNullOrEmpty { manga.coverUrl },
-            largeCoverUrl = override?.coverUrl.ifNullOrEmpty { manga.largeCoverUrl },
-            contentRating = override?.contentRating ?: manga.contentRating,
-            chapters = allChapters,
-        )
+        if (localManga == null) {
+            // fast path
+            manga.withOverride(override)
+        } else {
+            manga.copy(
+                title = override?.title.ifNullOrEmpty { manga.title },
+                coverUrl = override?.coverUrl.ifNullOrEmpty { manga.coverUrl },
+                largeCoverUrl = override?.coverUrl.ifNullOrEmpty { manga.largeCoverUrl },
+                contentRating = override?.contentRating ?: manga.contentRating,
+                chapters = allChapters,
+            )
+        }
     }
 
     fun toManga() = mergedManga

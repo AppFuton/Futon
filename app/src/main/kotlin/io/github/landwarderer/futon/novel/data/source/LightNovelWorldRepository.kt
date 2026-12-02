@@ -158,7 +158,7 @@ class LightNovelWorldRepository(
 		val state = when {
 			statusText.contains("completed") -> MangaState.FINISHED
 			statusText.contains("ongoing") -> MangaState.ONGOING
-			statusText.contains("hiatus") -> MangaState.ABANDONED
+			statusText.contains("hiatus") -> MangaState.PAUSED
 			else -> manga.state
 		}
 

@@ -130,6 +130,75 @@ class LuNovelRepositoryTest {
 		assertTrue(page.url.contains("<p>After all, his life was coming to an end.</p>"))
 	}
 
+	@Test
+	fun testApiTextIsHtmlEscapedAndHtmlFallbackNormalizesUrls() = runBlocking {
+		val client = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				val url = chain.request().url.toString()
+				val (body, mediaType) = when {
+					url.contains("/api/v1/chapters/99") -> """
+						{"id": 99, "content": "<System Alert> & 1 < 2"}
+					""".trimIndent() to "application/json; charset=utf-8"
+					url.contains("/api/v1/novels/6599-shadow-slave/chapters") -> "{}" to "application/json; charset=utf-8"
+					url.contains("/api/v1/novels/6599-shadow-slave") -> buildNovelDetailsJsonResponse() to "application/json; charset=utf-8"
+					else -> """
+						<html><body>
+							<a href="/novel/6599-shadow-slave/chapters/2030740?utm=1"><span>Chapter 1 Nightmare Begins</span></a>
+						</body></html>
+					""".trimIndent() to "text/html; charset=utf-8"
+				}
+				val code = if (url.contains("/api/v1/novels/6599-shadow-slave/chapters")) 500 else 200
+				Response.Builder()
+					.request(chain.request())
+					.protocol(Protocol.HTTP_1_1)
+					.code(code)
+					.message(if (code == 200) "OK" else "Error")
+					.body(body.toResponseBody(mediaType.toMediaType()))
+					.build()
+			}
+			.build()
+
+		val repo = LuNovelRepository(cache, client)
+		val escapedPages = repo.getPagesImpl(
+			MangaChapter(
+				id = 1L,
+				title = "Ch 99",
+				number = 99f,
+				volume = 0,
+				url = "https://lunovel.me/novel/6599-shadow-slave/chapters/99",
+				uploadDate = 0L,
+				source = NovelParserSource.LUNOVEL,
+				scanlator = null,
+				branch = null,
+			)
+		)
+		val escapedHtml = escapedPages.first().url
+		assertTrue(escapedHtml.contains("<p>&lt;System Alert&gt; &amp; 1 &lt; 2</p>"))
+
+		val seed = Manga(
+			id = 12345L,
+			title = "Shadow Slave",
+			altTitles = emptySet(),
+			url = "https://lunovel.me/novel/6599-shadow-slave",
+			publicUrl = "https://lunovel.me/novel/6599-shadow-slave",
+			rating = 0f,
+			contentRating = null,
+			coverUrl = "",
+			tags = emptySet(),
+			state = null,
+			authors = emptySet(),
+			largeCoverUrl = null,
+			description = null,
+			chapters = null,
+			source = NovelParserSource.LUNOVEL,
+		)
+		val details = repo.getDetailsImpl(seed)
+		assertEquals(
+			"https://lunovel.me/novel/6599-shadow-slave/chapters/2030740",
+			details.chapters?.first()?.url,
+		)
+	}
+
 	private fun buildCatalogJsonResponse(): String = """
 		{
 			"novels": [

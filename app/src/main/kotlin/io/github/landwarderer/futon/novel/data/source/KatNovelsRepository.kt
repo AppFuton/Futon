@@ -35,6 +35,8 @@ class KatNovelsRepository(
 
 	private val baseUrl = source.defaultUrl
 
+	override val defaultUserAgent: String? = null
+
 	override val sortOrders: Set<SortOrder> = setOf(
 		SortOrder.POPULARITY,
 		SortOrder.UPDATED,
@@ -228,11 +230,7 @@ class KatNovelsRepository(
 	private suspend fun loadAllChapters(novelUrl: String): List<MangaChapter> {
 		val cleanUrl = novelUrl.trimEnd('/')
 		val firstPageUrl = "$cleanUrl/ajax/chapters/?t=1"
-
-		val firstHtml = runCatchingCancellable {
-			postEmpty(firstPageUrl, novelUrl)
-		}.getOrNull().orEmpty()
-
+		val firstHtml = postEmpty(firstPageUrl, novelUrl)
 		if (firstHtml.isEmpty()) {
 			return emptyList()
 		}
@@ -246,20 +244,18 @@ class KatNovelsRepository(
 
 		if (totalPages > 1) {
 			val semaphore = Semaphore(MAX_PARALLELISM)
-			val remainingPages = (2..totalPages.coerceAtMost(MAX_CHAPTER_PAGES)).toList()
+			val remainingPages = (2..totalPages).toList()
 			val additionalPages = coroutineScope {
 				remainingPages.map { pageNum ->
 					async(Dispatchers.IO) {
 						semaphore.withPermit {
-							runCatchingCancellable {
-								val pageUrl = "$cleanUrl/ajax/chapters/?t=$pageNum"
-								val html = postEmpty(pageUrl, novelUrl)
-								val frag = Jsoup.parseBodyFragment(html, baseUrl)
-								pageNum to parseChapterRows(frag)
-							}.getOrNull()
+							val pageUrl = "$cleanUrl/ajax/chapters/?t=$pageNum"
+							val html = postEmpty(pageUrl, novelUrl)
+							val frag = Jsoup.parseBodyFragment(html, baseUrl)
+							pageNum to parseChapterRows(frag)
 						}
 					}
-				}.awaitAll().filterNotNull()
+				}.awaitAll()
 			}
 
 			additionalPages.sortedBy { it.first }.forEach { (_, chapters) ->
@@ -296,7 +292,9 @@ class KatNovelsRepository(
 				if (rel.startsWith("/")) "$baseUrl$rel" else "$baseUrl/$rel"
 			}
 
-			val isLocked = li.hasClass("premium-block") || li.selectFirst(".coin")?.text()?.contains("free", ignoreCase = true) != true
+			val coinText = li.selectFirst(".coin")?.text()
+			val isLocked = li.hasClass("premium-block") ||
+				(coinText != null && !coinText.contains("free", ignoreCase = true))
 
 			RawChapter(
 				title = rawTitle,
@@ -342,7 +340,6 @@ class KatNovelsRepository(
 			.url(url)
 			.tag(MangaSource::class.java, source)
 			.post(emptyBody)
-			.header("User-Agent", DEFAULT_USER_AGENT)
 			.header("Accept", "*/*")
 			.header("X-Requested-With", "XMLHttpRequest")
 			.header("Referer", referer)
@@ -369,7 +366,6 @@ class KatNovelsRepository(
 			.url(url)
 			.tag(MangaSource::class.java, source)
 			.post(formBuilder.build())
-			.header("User-Agent", DEFAULT_USER_AGENT)
 			.header("Accept", "application/json, text/javascript, */*; q=0.01")
 			.header("X-Requested-With", "XMLHttpRequest")
 
@@ -393,6 +389,5 @@ class KatNovelsRepository(
 
 	companion object {
 		private const val MAX_PARALLELISM = 4
-		private const val MAX_CHAPTER_PAGES = 50
 	}
 }

@@ -3,6 +3,7 @@ package io.github.landwarderer.futon.novel.data.source
 import io.github.landwarderer.futon.core.cache.MemoryContentCache
 import okhttp3.OkHttpClient
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.koitharu.kotatsu.parsers.model.Manga
@@ -14,6 +15,7 @@ import org.koitharu.kotatsu.parsers.model.MangaState
 import org.koitharu.kotatsu.parsers.model.MangaTag
 import org.koitharu.kotatsu.parsers.model.SortOrder
 import org.koitharu.kotatsu.parsers.util.longHashCode
+import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import java.net.URLEncoder
 
 class ScrollersPubRepository(
@@ -22,6 +24,7 @@ class ScrollersPubRepository(
 ) : BaseNovelRepository(cache, httpClient, NovelParserSource.SCROLLERSPUB) {
 
 	private val baseUrl = source.defaultUrl
+	internal var chaptersPageLimit = 5000
 
 	override val sortOrders: Set<SortOrder> = setOf(
 		SortOrder.POPULARITY,
@@ -144,35 +147,47 @@ class ScrollersPubRepository(
 	}
 
 	private suspend fun loadAllChapters(novelId: String, novelUrl: String): List<MangaChapter> {
-		val chaptersUrl = "$baseUrl/api/novel/$novelId/chapters?limit=5000&offset=0"
-		val jsonStr = fetchString(chaptersUrl, mapOf("Accept" to "application/json"))
-		val json = JSONObject(jsonStr)
-		val items = json.optJSONArray("items") ?: return emptyList()
+		val pageLimit = chaptersPageLimit
+		var offset = 0
+		val chapters = ArrayList<MangaChapter>()
 
-		val chapters = ArrayList<MangaChapter>(items.length())
-		for (i in 0 until items.length()) {
-			val ch = items.optJSONObject(i) ?: continue
-			val chapterId = ch.optString("id")
-			if (chapterId.isEmpty()) continue
+		while (true) {
+			val chaptersUrl = "$baseUrl/api/novel/$novelId/chapters?limit=$pageLimit&offset=$offset"
+			val jsonStr = fetchString(chaptersUrl, mapOf("Accept" to "application/json"))
+			val json = JSONObject(jsonStr)
+			val items = json.optJSONArray("items") ?: break
+			if (items.length() == 0) break
 
-			val serial = ch.optInt("serial", i + 1)
-			val chapterTitle = ch.optString("title").ifEmpty { "Chapter $serial" }
-			val chapterUrl = "$baseUrl/read/$chapterId"
-			val createdAt = ch.optLong("created_at", 0L)
+			for (i in 0 until items.length()) {
+				val ch = items.optJSONObject(i) ?: continue
+				val chapterId = ch.optString("id")
+				if (chapterId.isEmpty()) continue
 
-			chapters.add(
-				MangaChapter(
-					id = "${source.name}_$chapterUrl".longHashCode(),
-					title = chapterTitle,
-					number = serial.toFloat(),
-					volume = 0,
-					url = chapterUrl,
-					uploadDate = createdAt,
-					source = source,
-					scanlator = null,
-					branch = null,
+				val serial = ch.optInt("serial", offset + i + 1)
+				val chapterTitle = ch.optString("title").ifEmpty { "Chapter $serial" }
+				val chapterUrl = "$baseUrl/read/$chapterId"
+				val createdAt = ch.optLong("created_at", 0L)
+
+				chapters.add(
+					MangaChapter(
+						id = "${source.name}_$chapterUrl".longHashCode(),
+						title = chapterTitle,
+						number = serial.toFloat(),
+						volume = 0,
+						url = chapterUrl,
+						uploadDate = createdAt,
+						source = source,
+						scanlator = null,
+						branch = null,
+					)
 				)
-			)
+			}
+
+			val total = json.optInt("total", -1)
+			offset += items.length()
+			if (items.length() < pageLimit || (total in 0..offset)) {
+				break
+			}
 		}
 		return chapters
 	}
@@ -181,19 +196,25 @@ class ScrollersPubRepository(
 		val chapterId = chapter.url.trimEnd('/').substringAfterLast('/')
 		val readUrl = "$baseUrl/api/chapter/$chapterId/read"
 
-		val rawHtml = try {
+		val rawHtml = runCatchingCancellable {
 			val jsonStr = fetchString(readUrl, mapOf("Accept" to "application/json"))
 			val json = JSONObject(jsonStr)
 			json.optString("content", "")
-		} catch (_: Exception) {
-			""
+		}.getOrElse { error ->
+			val msg = error.message.orEmpty()
+			if (error is JSONException || msg.startsWith("HTTP error 404")) {
+				""
+			} else {
+				throw error
+			}
 		}
 
 		val htmlContent = if (rawHtml.isNotEmpty()) {
 			cleanReaderHtml(rawHtml)
 		} else {
 			val doc = fetchDocument(chapter.url)
-			val article = doc.selectFirst("article, #chapter-content") ?: doc.body()
+			val article = doc.selectFirst("article, #chapter-content")
+				?: throw RuntimeException("Chapter content not found at ${chapter.url}")
 			cleanReaderHtml(article.html())
 		}
 

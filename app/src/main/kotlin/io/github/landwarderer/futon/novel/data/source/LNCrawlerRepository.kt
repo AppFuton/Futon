@@ -233,7 +233,8 @@ class LNCrawlerRepository(
 		val state = when {
 			statusStr.contains("Completed", ignoreCase = true) -> MangaState.FINISHED
 			statusStr.contains("Ongoing", ignoreCase = true) -> MangaState.ONGOING
-			statusStr.contains("Hiatus", ignoreCase = true) || statusStr.contains("Cancelled", ignoreCase = true) -> MangaState.ABANDONED
+			statusStr.contains("Hiatus", ignoreCase = true) -> MangaState.PAUSED
+			statusStr.contains("Cancelled", ignoreCase = true) -> MangaState.ABANDONED
 			else -> manga.state
 		}
 
@@ -241,11 +242,7 @@ class LNCrawlerRepository(
 			?: prefSource?.optString("source_name")?.ifEmpty { null }
 			?: resolvedSourceSlug
 
-		val chapters = runCatchingCancellable {
-			fetchChapters(novelSlug, resolvedSourceSlug, sourceName)
-		}.onFailure {
-			it.printStackTraceDebug("LNCrawlerRepository")
-		}.getOrDefault(emptyList())
+		val chapters = fetchChapters(novelSlug, resolvedSourceSlug, sourceName)
 
 		return manga.copy(
 			title = finalTitle,
@@ -279,11 +276,9 @@ class LNCrawlerRepository(
 			val remainingPages = coroutineScope {
 				(2..totalPages).map { p ->
 					async {
-						runCatchingCancellable {
-							val pJson = JSONObject(fetchString("$apiUrl/novels/$novelSlug/$sourceSlug/chapters/?page=$p&page_size=500"))
-							val pArr = pJson.optJSONArray("chapters") ?: JSONArray()
-							(0 until pArr.length()).map { pArr.getJSONObject(it) }
-						}.getOrDefault(emptyList())
+						val pJson = JSONObject(fetchString("$apiUrl/novels/$novelSlug/$sourceSlug/chapters/?page=$p&page_size=500"))
+						val pArr = pJson.optJSONArray("chapters") ?: JSONArray()
+						(0 until pArr.length()).map { pArr.getJSONObject(it) }
 					}
 				}.awaitAll().flatten()
 			}

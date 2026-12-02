@@ -175,6 +175,58 @@ class RanobesRepositoryTest {
 	}
 
 	@Test
+	fun testGetDetails_withJsonParseWindowData() = runBlocking {
+		val client = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				val url = chain.request().url.toString()
+				val body = if (url.contains("/chapters/")) {
+					"""
+						<!DOCTYPE html><html><head><script>
+						window.__DATA__ = JSON.parse("{\"book_id\":777,\"pages_count\":1,\"chapters\":[{\"id\":1,\"title\":\"Chapter 1: Parsed\",\"link\":\"https://ranobes.net/novel-777/1.html\",\"date\":1729424400}]}");
+						</script></head><body></body></html>
+					""".trimIndent()
+				} else {
+					"""
+						<!DOCTYPE html><html><body>
+						<div class="r-fullstory"><h1 class="title">Parsed Novel</h1>
+						<div class="chapters-btn"><a href="https://ranobes.net/chapters/777/">TOC</a></div>
+						</div></body></html>
+					""".trimIndent()
+				}
+				Response.Builder()
+					.request(chain.request())
+					.protocol(Protocol.HTTP_1_1)
+					.code(200)
+					.message("OK")
+					.body(body.toResponseBody("text/html; charset=utf-8".toMediaType()))
+					.build()
+			}
+			.build()
+
+		val repo = RanobesRepository(cache, client)
+		val seed = Manga(
+			id = 777L,
+			title = "Parsed Novel",
+			altTitles = emptySet(),
+			url = "https://ranobes.net/novels/777-parsed.html",
+			publicUrl = "https://ranobes.net/novels/777-parsed.html",
+			rating = 0f,
+			contentRating = null,
+			coverUrl = "",
+			tags = emptySet(),
+			state = null,
+			authors = emptySet(),
+			largeCoverUrl = null,
+			description = null,
+			chapters = null,
+			source = NovelParserSource.RANOBES,
+		)
+		val details = repo.getDetailsImpl(seed)
+		assertEquals(1, details.chapters?.size)
+		assertEquals("Chapter 1: Parsed", details.chapters?.first()?.title)
+	}
+
+	@Test
 	fun testGetPages_cleansAdsAndPreservesReaderText() = runBlocking {
 		val dummyChapter = MangaChapter(
 			id = 3316269L,

@@ -10,6 +10,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.koitharu.kotatsu.parsers.model.Manga
@@ -196,6 +197,60 @@ class LNCrawlerRepositoryTest {
 		assertTrue("Must contain story content", content.contains("Jake woke up with a pounding headache."))
 		assertFalse("Scripts must be stripped", content.contains("alert("))
 		assertFalse("Styles must be stripped", content.contains("body { color: red; }"))
+	}
+
+	@Test
+	fun testGetDetails_propagatesChapterFetchFailure() {
+		val client = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				val url = chain.request().url.toString()
+				when {
+					url.contains("/chapters/") -> Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(500)
+						.message("Server Error")
+						.body("error".toResponseBody("text/plain".toMediaType()))
+						.build()
+					url.contains("/novels/the-primal-hunter/novelhulkcom/") -> Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(200)
+						.message("OK")
+						.body(buildSourceDetailJson().toResponseBody("application/json; charset=utf-8".toMediaType()))
+						.build()
+					else -> Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(200)
+						.message("OK")
+						.body(buildNovelDetailJson().toResponseBody("application/json; charset=utf-8".toMediaType()))
+						.build()
+				}
+			}
+			.build()
+
+		val repo = LNCrawlerRepository(cache, client)
+		val dummyManga = Manga(
+			id = 12345L,
+			title = "The Primal Hunter",
+			altTitles = emptySet(),
+			url = "https://lncrawler.monster/novels/the-primal-hunter/",
+			publicUrl = "https://lncrawler.monster/novels/the-primal-hunter/",
+			rating = 0f,
+			contentRating = null,
+			coverUrl = "",
+			tags = emptySet(),
+			state = null,
+			authors = emptySet(),
+			largeCoverUrl = null,
+			description = null,
+			chapters = null,
+			source = NovelParserSource.LNCRAWLER,
+		)
+		assertThrows(RuntimeException::class.java) {
+			runBlocking { repo.getDetailsImpl(dummyManga) }
+		}
 	}
 
 	@Test

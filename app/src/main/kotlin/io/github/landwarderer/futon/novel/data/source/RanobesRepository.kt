@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import org.json.JSONObject
+import org.json.JSONTokener
 import org.jsoup.nodes.Element
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
@@ -286,14 +287,54 @@ class RanobesRepository(
 		}
 
 		val script = doc.selectFirst("script:containsData(window.__DATA__)")?.data().orEmpty()
-		val match = Regex("""window\.__DATA__\s*=\s*(\{.*?\}|\bJSON\.parse\(.*?\));""", RegexOption.DOT_MATCHES_ALL).find(script)
-		if (match != null) {
-			val jsonStr = match.groupValues[1]
-			val parsed = runCatching { JSONObject(jsonStr) }.getOrNull()
+		val objMatch = Regex("""window\.__DATA__\s*=\s*(\{.*?\})\s*;""", RegexOption.DOT_MATCHES_ALL).find(script)
+		if (objMatch != null) {
+			val parsed = runCatching { JSONObject(objMatch.groupValues[1]) }.getOrNull()
+			if (parsed != null) return parsed
+		}
+
+		val parseMatch = Regex(
+			"""window\.__DATA__\s*=\s*JSON\.parse\(\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')\s*\)\s*;?""",
+			RegexOption.DOT_MATCHES_ALL,
+		).find(script)
+		if (parseMatch != null) {
+			val decoded = decodeJsStringLiteral(parseMatch.groupValues[1])
+			val parsed = decoded?.let { runCatching { JSONObject(it) }.getOrNull() }
 			if (parsed != null) return parsed
 		}
 
 		return null
+	}
+
+	private fun decodeJsStringLiteral(literal: String): String? {
+		if (literal.length < 2) return null
+		return when (literal.first()) {
+			'"' -> runCatching { JSONTokener(literal).nextValue() as? String }.getOrNull()
+			'\'' -> {
+				val inner = literal.substring(1, literal.length - 1)
+				val sb = StringBuilder(inner.length)
+				var i = 0
+				while (i < inner.length) {
+					val c = inner[i]
+					if (c == '\\' && i + 1 < inner.length) {
+						val next = inner[i + 1]
+						when (next) {
+							'\'' -> { sb.append('\''); i += 2 }
+							'"' -> { sb.append("\\\""); i += 2 }
+							else -> { sb.append(c).append(next); i += 2 }
+						}
+					} else if (c == '"') {
+						sb.append("\\\"")
+						i++
+					} else {
+						sb.append(c)
+						i++
+					}
+				}
+				runCatching { JSONTokener("\"$sb\"").nextValue() as? String }.getOrNull()
+			}
+			else -> null
+		}
 	}
 
 	private data class RawChapter(

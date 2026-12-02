@@ -4,13 +4,16 @@ import io.github.landwarderer.futon.core.cache.MemoryContentCache
 import io.github.landwarderer.futon.core.util.ext.printStackTraceDebug
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Entities
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
@@ -318,10 +321,8 @@ class LuNovelRepository(
 			return apiChapters
 		}
 
-		return runCatchingCancellable {
-			val doc = fetchDocument(novelUrl)
-			parseChaptersFromDom(doc, slug)
-		}.getOrDefault(emptyList())
+		val doc = fetchDocument(novelUrl)
+		return parseChaptersFromDom(doc, slug)
 	}
 
 	private suspend fun loadChaptersViaApi(slug: String): List<MangaChapter> {
@@ -331,7 +332,7 @@ class LuNovelRepository(
 		val totalPages = firstJson.optInt("totalPages", 1)
 		val firstData = firstJson.optJSONArray("data") ?: JSONArray()
 
-		val allItems = ArrayList<JSONObject>(firstData.length() * totalPages.coerceAtMost(MAX_CHAPTER_PAGES))
+		val allItems = ArrayList<JSONObject>(firstData.length() * totalPages.coerceAtLeast(1))
 		for (i in 0 until firstData.length()) {
 			val obj = firstData.optJSONObject(i)
 			if (obj != null) allItems.add(obj)
@@ -339,26 +340,24 @@ class LuNovelRepository(
 
 		if (totalPages > 1) {
 			val semaphore = Semaphore(MAX_PARALLELISM)
-			val remainingPages = (2..totalPages.coerceAtMost(MAX_CHAPTER_PAGES)).toList()
+			val remainingPages = (2..totalPages).toList()
 			val additionalPages = coroutineScope {
 				remainingPages.map { pageNum ->
 					async(Dispatchers.IO) {
 						semaphore.withPermit {
-							runCatchingCancellable {
-								val pageUrl = "$apiBaseUrl/novels/$slug/chapters?page=$pageNum&limit=100&sort=oldest"
-								val jsonStr = fetchString(pageUrl, mapOf("Accept" to "application/json"))
-								val pageJson = JSONObject(jsonStr)
-								val data = pageJson.optJSONArray("data") ?: JSONArray()
-								val items = ArrayList<JSONObject>(data.length())
-								for (j in 0 until data.length()) {
-									val item = data.optJSONObject(j)
-									if (item != null) items.add(item)
-								}
-								pageNum to items
-							}.getOrNull()
+							val pageUrl = "$apiBaseUrl/novels/$slug/chapters?page=$pageNum&limit=100&sort=oldest"
+							val jsonStr = fetchString(pageUrl, mapOf("Accept" to "application/json"))
+							val pageJson = JSONObject(jsonStr)
+							val data = pageJson.optJSONArray("data") ?: JSONArray()
+							val items = ArrayList<JSONObject>(data.length())
+							for (j in 0 until data.length()) {
+								val item = data.optJSONObject(j)
+								if (item != null) items.add(item)
+							}
+							pageNum to items
 						}
 					}
-				}.mapNotNull { it.await() }
+				}.awaitAll()
 			}
 
 			additionalPages.sortedBy { it.first }.forEach { (_, items) ->
@@ -389,20 +388,31 @@ class LuNovelRepository(
 	private fun parseChaptersFromDom(doc: Document, slug: String): List<MangaChapter> {
 		val chapterLinks = doc.select("a[href*='/chapters/']")
 		return chapterLinks.mapIndexedNotNull { index, a ->
-			val href = a.absUrl("href").ifEmpty {
-				val rel = a.attr("href")
-				if (rel.startsWith("/")) "$baseUrl$rel" else "$baseUrl/$rel"
+			val rawHref = a.attr("href").trim()
+			val chapterId = rawHref.substringAfter("/chapters/", "")
+				.substringBefore("?")
+				.substringBefore("#")
+				.trimEnd('/')
+			val chapUrl = if (chapterId.isNotEmpty()) {
+				"$baseUrl/novel/$slug/chapters/$chapterId"
+			} else {
+				a.absUrl("href").ifEmpty {
+					if (rawHref.startsWith("/")) "$baseUrl$rawHref" else "$baseUrl/$rawHref"
+				}.trimEnd('/')
 			}
 			val title = a.selectFirst("span.truncate, span[class*='font-medium']")?.text()?.trim()
 				?: a.text().trim()
 			if (title.isEmpty()) return@mapIndexedNotNull null
 
+			val number = CHAPTER_NUMBER_REGEX.find(title)?.groupValues?.get(1)?.toFloatOrNull()
+				?: (index + 1).toFloat()
+
 			MangaChapter(
-				id = "${source.name}_$href".longHashCode(),
+				id = "${source.name}_$chapUrl".longHashCode(),
 				title = title,
-				number = (index + 1).toFloat(),
+				number = number,
 				volume = 0,
-				url = href,
+				url = chapUrl,
 				uploadDate = 0L,
 				source = source,
 				scanlator = null,
@@ -416,7 +426,14 @@ class LuNovelRepository(
 		val contentHtml = if (chapterId != null) {
 			runCatchingCancellable {
 				fetchChapterContentViaApi(chapterId)
-			}.getOrNull()
+			}.getOrElse { error ->
+				val msg = error.message.orEmpty()
+				if (error is JSONException || msg.startsWith("HTTP error 404") || msg.startsWith("Empty chapter content")) {
+					null
+				} else {
+					throw error
+				}
+			}
 		} else {
 			null
 		} ?: fetchChapterContentViaHtml(chapter.url)
@@ -443,7 +460,7 @@ class LuNovelRepository(
 		return content.split("\n\n", "\n")
 			.map { it.trim() }
 			.filter { it.isNotEmpty() }
-			.joinToString("\n") { "<p>$it</p>" }
+			.joinToString("\n") { "<p>${Entities.escape(it)}</p>" }
 	}
 
 	private suspend fun fetchChapterContentViaHtml(url: String): String {
@@ -494,6 +511,6 @@ class LuNovelRepository(
 	companion object {
 		private const val PAGE_SIZE = 20
 		private const val MAX_PARALLELISM = 4
-		private const val MAX_CHAPTER_PAGES = 50
+		private val CHAPTER_NUMBER_REGEX = Regex("""(?:Ch(?:apter)?\.?\s*)(\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
 	}
 }

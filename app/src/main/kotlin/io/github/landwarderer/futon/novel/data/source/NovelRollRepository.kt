@@ -3,6 +3,7 @@ package io.github.landwarderer.futon.novel.data.source
 import io.github.landwarderer.futon.core.cache.MemoryContentCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -144,19 +145,17 @@ class NovelRollRepository(
 
 		if (totalPages > 1) {
 			val semaphore = Semaphore(MAX_PARALLELISM)
-			val remainingPages = (2..totalPages.coerceAtMost(MAX_TOC_PAGES)).toList()
+			val remainingPages = (2..totalPages).toList()
 			val additionalPages = coroutineScope {
 				remainingPages.map { pageNum ->
 					async(Dispatchers.IO) {
 						semaphore.withPermit {
-							runCatchingCancellable {
-								val pageUrl = "$novelUrl?toc&page=$pageNum"
-								val pageDoc = fetchDocument(pageUrl)
-								pageNum to parseChapterRows(pageDoc)
-							}.getOrNull()
+							val pageUrl = "$tocUrl&page=$pageNum"
+							val pageDoc = fetchDocument(pageUrl)
+							pageNum to parseChapterRows(pageDoc)
 						}
 					}
-				}.mapNotNull { it.await() }
+				}.awaitAll()
 			}
 
 			additionalPages.sortedBy { it.first }.forEach { (_, rows) ->
@@ -309,7 +308,6 @@ class NovelRollRepository(
 	companion object {
 		private const val PAGE_SIZE = 20
 		private const val MAX_PARALLELISM = 4
-		private const val MAX_TOC_PAGES = 30
 		private val PAGE_REGEX = Regex("[?&]page=(\\d+)")
 	}
 }

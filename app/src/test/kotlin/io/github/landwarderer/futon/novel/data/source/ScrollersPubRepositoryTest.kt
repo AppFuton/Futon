@@ -10,6 +10,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.koitharu.kotatsu.parsers.model.Manga
@@ -126,6 +127,129 @@ class ScrollersPubRepositoryTest {
 		assertFalse("Ad script container should be stripped", html.contains("bg-ssp-11623"))
 		assertFalse("Middle ad banner should be stripped", html.contains("pf-4140-1"))
 		assertFalse("Frame ad should be stripped", html.contains("id=\"frame\""))
+	}
+
+	@Test
+	fun testLoadAllChapters_paginatesMultipleOffsets() = runBlocking {
+		val client = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				val url = chain.request().url.toString()
+				val body = when {
+					url.contains("/chapters?limit=2&offset=0") -> """
+						{
+							"total": 3,
+							"offset": 0,
+							"limit": 2,
+							"items": [
+								{"id": "c1", "title": "Chapter 1", "serial": 1, "created_at": 100},
+								{"id": "c2", "title": "Chapter 2", "serial": 2, "created_at": 200}
+							]
+						}
+					""".trimIndent()
+					url.contains("/chapters?limit=2&offset=2") -> """
+						{
+							"total": 3,
+							"offset": 2,
+							"limit": 2,
+							"items": [
+								{"id": "c3", "title": "Chapter 3", "serial": 3, "created_at": 300}
+							]
+						}
+					""".trimIndent()
+					else -> buildNovelDetailJson()
+				}
+				Response.Builder()
+					.request(chain.request())
+					.protocol(Protocol.HTTP_1_1)
+					.code(200)
+					.message("OK")
+					.body(body.toResponseBody("application/json; charset=utf-8".toMediaType()))
+					.build()
+			}
+			.build()
+
+		val repo = ScrollersPubRepository(cache, client).apply {
+			chaptersPageLimit = 2
+		}
+		val stub = Manga(
+			id = 12345L,
+			title = "Shadow Slave",
+			altTitles = emptySet(),
+			url = "https://www.scrollerspub.com/novel/shadow-slave",
+			publicUrl = "https://www.scrollerspub.com/novel/shadow-slave",
+			rating = 0f,
+			contentRating = null,
+			coverUrl = "",
+			tags = emptySet(),
+			state = null,
+			authors = emptySet(),
+			largeCoverUrl = "",
+			description = null,
+			chapters = null,
+			source = NovelParserSource.SCROLLERSPUB,
+		)
+
+		val details = repo.getDetailsImpl(stub)
+		assertEquals(3, details.chapters?.size)
+		assertEquals("Chapter 3", details.chapters?.last()?.title)
+	}
+
+	@Test
+	fun testGetPagesImpl_rethrows500AndFallsBackOnlyOn404() {
+		val chapter = MangaChapter(
+			id = 54321L,
+			title = "Chapter 1",
+			number = 1f,
+			volume = 0,
+			url = "https://www.scrollerspub.com/read/ch-1",
+			uploadDate = 0L,
+			source = NovelParserSource.SCROLLERSPUB,
+			scanlator = null,
+			branch = null,
+		)
+
+		val serverErrorClient = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				Response.Builder()
+					.request(chain.request())
+					.protocol(Protocol.HTTP_1_1)
+					.code(500)
+					.message("Server Error")
+					.body("err".toResponseBody("text/plain".toMediaType()))
+					.build()
+			}
+			.build()
+		val serverErrorRepo = ScrollersPubRepository(cache, serverErrorClient)
+		assertThrows(RuntimeException::class.java) {
+			runBlocking { serverErrorRepo.getPagesImpl(chapter) }
+		}
+
+		val fallbackMissingContainerClient = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				val url = chain.request().url.toString()
+				if (url.contains("/api/chapter/")) {
+					Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(404)
+						.message("Not Found")
+						.body("not found".toResponseBody("text/plain".toMediaType()))
+						.build()
+				} else {
+					Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(200)
+						.message("OK")
+						.body("<html><body><header>Site Nav</header><footer>Footer</footer></body></html>".toResponseBody("text/html".toMediaType()))
+						.build()
+				}
+			}
+			.build()
+		val missingContainerRepo = ScrollersPubRepository(cache, fallbackMissingContainerClient)
+		assertThrows(RuntimeException::class.java) {
+			runBlocking { missingContainerRepo.getPagesImpl(chapter) }
+		}
 	}
 
 	private fun buildNovelsListJson(): String = """

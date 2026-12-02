@@ -10,6 +10,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.koitharu.kotatsu.parsers.model.Manga
@@ -157,6 +158,84 @@ class NovelRollRepositoryTest {
 		assertTrue("Should contain chapter text paragraph", pageContent.contains("Mortality is the fate of all men"))
 		assertFalse("Should remove .not-prose elements", pageContent.contains("Listen to chapter"))
 		assertFalse("Should remove audio button", pageContent.contains("btn-outline"))
+	}
+
+	@Test
+	fun testTocPreservesExistingQueryAndFailsOnPageError() = runBlocking {
+		val requestedUrls = mutableListOf<String>()
+		val client = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				val url = chain.request().url.toString()
+				requestedUrls.add(url)
+				val body = when {
+					url.contains("page=2") -> buildTocPage2Html()
+					url.contains("&toc") -> buildTocPage1Html()
+					else -> buildNovelDetailsHtml()
+				}
+				Response.Builder()
+					.request(chain.request())
+					.protocol(Protocol.HTTP_1_1)
+					.code(200)
+					.message("OK")
+					.body(body.toResponseBody("text/html; charset=utf-8".toMediaType()))
+					.build()
+			}
+			.build()
+
+		val repo = NovelRollRepository(cache, client)
+		val seed = Manga(
+			id = 123L,
+			title = "Peerless Martial Soul",
+			altTitles = emptySet(),
+			url = "https://novelroll.com/book/peerless-martial-soul?ref=home",
+			publicUrl = "https://novelroll.com/book/peerless-martial-soul?ref=home",
+			rating = 0f,
+			contentRating = null,
+			coverUrl = "",
+			tags = emptySet(),
+			state = null,
+			authors = emptySet(),
+			largeCoverUrl = "",
+			description = null,
+			chapters = null,
+			source = NovelParserSource.NOVELROLL,
+		)
+		val details = repo.getDetailsImpl(seed)
+		assertEquals(4, details.chapters?.size)
+		assertTrue(
+			"Page 2 TOC URL must preserve existing query string",
+			requestedUrls.any { it == "https://novelroll.com/book/peerless-martial-soul?ref=home&toc&page=2" },
+		)
+
+		val failingClient = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				val url = chain.request().url.toString()
+				if (url.contains("page=2")) {
+					Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(500)
+						.message("Server Error")
+						.body("error".toResponseBody("text/plain".toMediaType()))
+						.build()
+				} else {
+					val body = if (url.contains("toc")) buildTocPage1Html() else buildNovelDetailsHtml()
+					Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(200)
+						.message("OK")
+						.body(body.toResponseBody("text/html; charset=utf-8".toMediaType()))
+						.build()
+				}
+			}
+			.build()
+
+		val failingRepo = NovelRollRepository(cache, failingClient)
+		assertThrows(RuntimeException::class.java) {
+			runBlocking { failingRepo.getDetailsImpl(seed) }
+		}
+		Unit
 	}
 
 	private fun buildCatalogPage1Html(): String = """
