@@ -21,6 +21,7 @@ import io.github.landwarderer.futon.sync.crypto.VaultKeyStore
 import java.net.HttpURLConnection
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 @HiltWorker
 class SyncWorker @AssistedInject constructor(
@@ -32,16 +33,33 @@ class SyncWorker @AssistedInject constructor(
 
 	override suspend fun doWork(): Result {
 		if (!vaultKeyStore.isSignedIn()) {
+			pendingDeltaAfterRun.set(false)
 			return Result.success()
 		}
 		val includeSnapshot = inputData.getBoolean(KEY_INCLUDE_SNAPSHOT, false)
+		isRunning.set(true)
 		return try {
+			pendingDeltaAfterRun.set(false)
 			val outcome = syncRepository.syncAll(includeVaultSnapshot = includeSnapshot)
 			if (outcome is VaultSyncOutcome.Conflict) {
-				Result.failure()
-			} else {
-				Result.success()
+				return Result.failure()
 			}
+			var followUpPasses = 0
+			while (pendingDeltaAfterRun.getAndSet(false) && followUpPasses < MAX_FOLLOWUP_PASSES) {
+				followUpPasses++
+				syncRepository.syncGranularItemsOnly()
+			}
+			if (pendingDeltaAfterRun.getAndSet(false)) {
+				val request = OneTimeWorkRequestBuilder<SyncWorker>()
+					.setConstraints(networkConstraints)
+					.setInitialDelay(2L, TimeUnit.SECONDS)
+					.setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+					.setInputData(workDataOf(KEY_INCLUDE_SNAPSHOT to false))
+					.build()
+				WorkManager.getInstance(applicationContext)
+					.enqueueUniqueWork(UNIQUE_SYNC_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+			}
+			Result.success()
 		} catch (e: CancellationException) {
 			throw e
 		} catch (e: SyncApiException) {
@@ -54,6 +72,8 @@ class SyncWorker @AssistedInject constructor(
 		} catch (e: Throwable) {
 			e.printStackTraceDebug()
 			Result.retry()
+		} finally {
+			isRunning.set(false)
 		}
 	}
 
@@ -61,12 +81,19 @@ class SyncWorker @AssistedInject constructor(
 		const val UNIQUE_SYNC_WORK = "futon_zero_knowledge_sync"
 		private const val UNIQUE_PERIODIC_VAULT_WORK = "futon_zero_knowledge_periodic_vault"
 		private const val KEY_INCLUDE_SNAPSHOT = "include_snapshot"
+		private const val MAX_FOLLOWUP_PASSES = 3
+
+		private val isRunning = AtomicBoolean(false)
+		private val pendingDeltaAfterRun = AtomicBoolean(false)
 
 		private val networkConstraints = Constraints.Builder()
 			.setRequiredNetworkType(NetworkType.CONNECTED)
 			.build()
 
 		fun enqueueDeltaSync(workManager: WorkManager, delaySeconds: Long = 5L) {
+			if (isRunning.get()) {
+				pendingDeltaAfterRun.set(true)
+			}
 			val request = OneTimeWorkRequestBuilder<SyncWorker>()
 				.setConstraints(networkConstraints)
 				.setInitialDelay(delaySeconds, TimeUnit.SECONDS)

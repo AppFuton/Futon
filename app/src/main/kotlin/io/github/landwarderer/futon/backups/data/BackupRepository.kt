@@ -284,6 +284,8 @@ class BackupRepository @Inject constructor(
 			jsonBytes.toString(Charsets.UTF_8),
 		)
 		var result = CompositeResult.EMPTY
+		val syncIdToLocalId = HashMap<String, Long>()
+		val remoteCatIdToLocalId = HashMap<Int, Long>()
 		if (!isMerge) {
 			runInDbTransaction {
 				database.getBookmarksDao().clear()
@@ -293,67 +295,58 @@ class BackupRepository @Inject constructor(
 				database.getScrobblingDao().clear()
 				database.getStatsDao().clear()
 				database.getSourcesDao().disableAllSources()
+				for (cat in doc.categories) {
+					database.restoreCategoryItem(cat, syncIdToLocalId, remoteCatIdToLocalId)
+					result += CompositeResult.success()
+				}
+				for (h in doc.history) {
+					database.restoreHistoryItem(h)
+					result += CompositeResult.success()
+				}
+				for (fav in doc.favourites) {
+					database.restoreFavouriteItem(fav, syncIdToLocalId, remoteCatIdToLocalId)
+					result += CompositeResult.success()
+				}
+				for (bm in doc.bookmarks) {
+					database.upsertManga(bm.manga)
+					database.getBookmarksDao().upsert(bm.bookmarks.map { it.toEntity() })
+					result += CompositeResult.success()
+				}
+				for (src in doc.sources) {
+					database.getSourcesDao().upsert(src.toEntity())
+					result += CompositeResult.success()
+				}
+				for (scrobble in doc.scrobbling) {
+					database.getScrobblingDao().upsert(scrobble.toEntity())
+					result += CompositeResult.success()
+				}
+				for (stat in doc.statistics) {
+					database.getStatsDao().upsert(stat.toEntity())
+					result += CompositeResult.success()
+				}
 			}
 			savedFiltersRepository.clearAll(mangaSourcesRepository.getEnabledSources() + mangaSourcesRepository.allMangaSources)
-		}
-		val syncIdToLocalId = HashMap<String, Long>()
-		val remoteCatIdToLocalId = HashMap<Int, Long>()
-		result += doc.categories.asSequence().restoreToDb { cat ->
-			val dao = getFavouriteCategoriesDao()
-			val syncId = cat.syncId
-			val existing = if (syncId != null) {
-				dao.findBySyncIdIncludingDeleted(syncId)
-			} else {
-				dao.findIncludingDeleted(cat.categoryId)
+		} else {
+			result += doc.categories.asSequence().restoreToDb { cat ->
+				restoreCategoryItem(cat, syncIdToLocalId, remoteCatIdToLocalId)
 			}
-			if (existing == null) {
-				val resolvedSyncId = syncId ?: java.util.UUID.randomUUID().toString()
-				val entity = cat.toEntity(
-					localCategoryId = if (syncId != null) 0 else cat.categoryId,
-					resolvedSyncId = resolvedSyncId,
-				)
-				val newId = if (entity.categoryId == 0) {
-					dao.insert(entity)
-				} else {
-					dao.upsert(entity)
-					entity.categoryId.toLong()
-				}
-				syncIdToLocalId[resolvedSyncId] = newId
-				remoteCatIdToLocalId[cat.categoryId] = newId
-			} else {
-				val localId = existing.categoryId.toLong()
-				syncIdToLocalId[existing.syncId] = localId
-				remoteCatIdToLocalId[cat.categoryId] = localId
-				if (maxOf(existing.updatedAt, existing.deletedAt) < cat.updatedAt) {
-					dao.upsert(cat.toEntity(localCategoryId = existing.categoryId, resolvedSyncId = existing.syncId))
-				}
+			result += doc.history.asSequence().restoreToDb { h ->
+				restoreHistoryItem(h)
 			}
-		}
-		result += doc.history.asSequence().restoreToDb { h ->
-			val dao = getHistoryDao()
-			val existing = dao.findIncludingDeleted(h.mangaId)
-			if (existing == null || maxOf(existing.updatedAt, existing.deletedAt) < h.updatedAt) {
-				upsertManga(h.manga)
-				dao.upsert(h.toEntity())
+			result += doc.favourites.asSequence().restoreToDb { fav ->
+				restoreFavouriteItem(fav, syncIdToLocalId, remoteCatIdToLocalId)
 			}
-		}
-		result += doc.favourites.asSequence().restoreToDb { fav ->
-			val localCategoryId = fav.categorySyncId?.let { syncIdToLocalId[it] }
-				?: remoteCatIdToLocalId[fav.categoryId.toInt()]
-				?: fav.categoryId
-			val category = getFavouriteCategoriesDao().findIncludingDeleted(localCategoryId.toInt())
-			if (category != null && (category.deletedAt == 0L || category.deletedAt < fav.createdAt)) {
-				val favDao = getFavouritesDao()
-				val existing = favDao.findIncludingDeleted(fav.mangaId, localCategoryId)
-				if (existing == null || maxOf(existing.createdAt, existing.deletedAt) < fav.createdAt) {
-					upsertManga(fav.manga)
-					favDao.upsert(fav.toEntity(localCategoryId = localCategoryId))
-				}
+			result += doc.bookmarks.asSequence().restoreToDb {
+				upsertManga(it.manga)
+				getBookmarksDao().upsert(it.bookmarks.map { b -> b.toEntity() })
 			}
-		}
-		result += doc.bookmarks.asSequence().restoreToDb {
-			upsertManga(it.manga)
-			getBookmarksDao().upsert(it.bookmarks.map { b -> b.toEntity() })
+			result += restoreSources(doc.sources, isMerge = true)
+			result += doc.scrobbling.asSequence().restoreToDb {
+				getScrobblingDao().upsert(it.toEntity())
+			}
+			result += doc.statistics.asSequence().restoreToDb {
+				getStatsDao().upsert(it.toEntity())
+			}
 		}
 		if (applySettings && doc.settings.isNotEmpty()) {
 			settings.upsertAll(jsonObjectToMap(JSONObject(doc.settings.toString())), isMerge)
@@ -363,17 +356,74 @@ class BackupRepository @Inject constructor(
 			tapGridSettings.upsertAll(jsonObjectToMap(JSONObject(doc.readerGrid.toString())), isMerge)
 			result += CompositeResult.success()
 		}
-		result += restoreSources(doc.sources, isMerge)
-		result += doc.scrobbling.asSequence().restoreToDb {
-			getScrobblingDao().upsert(it.toEntity())
-		}
-		result += doc.statistics.asSequence().restoreToDb {
-			getStatsDao().upsert(it.toEntity())
-		}
 		result += doc.savedFilters.asSequence().restoreWithoutTransaction {
 			savedFiltersRepository.save(it)
 		}
 		return result
+	}
+
+	private suspend fun MangaDatabase.restoreCategoryItem(
+		cat: CategoryBackup,
+		syncIdToLocalId: MutableMap<String, Long>,
+		remoteCatIdToLocalId: MutableMap<Int, Long>,
+	) {
+		val dao = getFavouriteCategoriesDao()
+		val syncId = cat.syncId
+		val existing = if (syncId != null) {
+			dao.findBySyncIdIncludingDeleted(syncId)
+		} else {
+			dao.findIncludingDeleted(cat.categoryId)
+		}
+		if (existing == null) {
+			val resolvedSyncId = syncId ?: java.util.UUID.randomUUID().toString()
+			val entity = cat.toEntity(
+				localCategoryId = if (syncId != null) 0 else cat.categoryId,
+				resolvedSyncId = resolvedSyncId,
+			)
+			val newId = if (entity.categoryId == 0) {
+				dao.insert(entity)
+			} else {
+				dao.upsert(entity)
+				entity.categoryId.toLong()
+			}
+			syncIdToLocalId[resolvedSyncId] = newId
+			remoteCatIdToLocalId[cat.categoryId] = newId
+		} else {
+			val localId = existing.categoryId.toLong()
+			syncIdToLocalId[existing.syncId] = localId
+			remoteCatIdToLocalId[cat.categoryId] = localId
+			if (maxOf(existing.updatedAt, existing.deletedAt) < cat.updatedAt) {
+				dao.upsert(cat.toEntity(localCategoryId = existing.categoryId, resolvedSyncId = existing.syncId))
+			}
+		}
+	}
+
+	private suspend fun MangaDatabase.restoreHistoryItem(h: HistoryBackup) {
+		val dao = getHistoryDao()
+		val existing = dao.findIncludingDeleted(h.mangaId)
+		if (existing == null || maxOf(existing.updatedAt, existing.deletedAt) < h.updatedAt) {
+			upsertManga(h.manga)
+			dao.upsert(h.toEntity())
+		}
+	}
+
+	private suspend fun MangaDatabase.restoreFavouriteItem(
+		fav: FavouriteBackup,
+		syncIdToLocalId: Map<String, Long>,
+		remoteCatIdToLocalId: Map<Int, Long>,
+	) {
+		val localCategoryId = fav.categorySyncId?.let { syncIdToLocalId[it] }
+			?: remoteCatIdToLocalId[fav.categoryId.toInt()]
+			?: fav.categoryId
+		val category = getFavouriteCategoriesDao().findIncludingDeleted(localCategoryId.toInt())
+		if (category != null && (category.deletedAt == 0L || category.deletedAt < fav.createdAt)) {
+			val favDao = getFavouritesDao()
+			val existing = favDao.findIncludingDeleted(fav.mangaId, localCategoryId)
+			if (existing == null || maxOf(existing.createdAt, existing.deletedAt) < fav.createdAt) {
+				upsertManga(fav.manga)
+				favDao.upsert(fav.toEntity(localCategoryId = localCategoryId))
+			}
+		}
 	}
 
 	private suspend fun restoreSources(

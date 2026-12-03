@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.landwarderer.futon.R
 import io.github.landwarderer.futon.core.util.ext.printStackTraceDebug
+import io.github.landwarderer.futon.sync.data.SyncSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,23 +51,24 @@ class VaultKeyStore @Inject constructor(
 	private val cachedVaultKey = AtomicReference<ByteArray?>(null)
 	private val cachedToken = AtomicReference<String?>(null)
 
+	init {
+		sanitizeStoredSyncUrlLocked()
+	}
+
 	private val _sessionState = MutableStateFlow(readSessionStateLocked())
 	val sessionState: StateFlow<SyncSessionState> = _sessionState.asStateFlow()
 
 	var syncUrl: String
 		get() {
 			val stored = prefs.getString(KEY_SYNC_URL, null)?.trim()?.trimEnd('/')
-			return if (!stored.isNullOrBlank() && stored.startsWith("https://", ignoreCase = true)) {
-				stored
-			} else {
-				defaultSyncUrl
-			}
+			if (stored.isNullOrBlank()) return defaultSyncUrl
+			val valid = runCatching { SyncSettings.normalizeHttpsUrl(stored) }.getOrNull()
+			if (valid != null) return valid
+			handleInvalidStoredSyncUrlLocked()
+			return defaultSyncUrl
 		}
 		set(value) {
-			val normalized = value.trim().trimEnd('/')
-			require(normalized.startsWith("https://", ignoreCase = true)) {
-				"Sync server URL must use HTTPS"
-			}
+			val normalized = SyncSettings.normalizeHttpsUrl(value)
 			prefs.edit { putString(KEY_SYNC_URL, normalized) }
 			refreshState()
 		}
@@ -178,6 +180,28 @@ class VaultKeyStore @Inject constructor(
 		prefs.edit { putStringSet(KEY_KNOWN_BOOKMARKS, ids.toSet()) }
 	}
 
+	@Synchronized
+	fun incrementDecryptFailure(itemId: String): Int {
+		val map = readDecryptFailuresLocked()
+		val next = (map[itemId] ?: 0) + 1
+		map[itemId] = next
+		writeDecryptFailuresLocked(map)
+		return next
+	}
+
+	@Synchronized
+	fun clearDecryptFailure(itemId: String) {
+		val map = readDecryptFailuresLocked()
+		if (map.remove(itemId) != null) {
+			writeDecryptFailuresLocked(map)
+		}
+	}
+
+	@Synchronized
+	fun clearAllDecryptFailures() {
+		prefs.edit { remove(KEY_DECRYPT_FAILURES) }
+	}
+
 	fun updateToken(token: String) {
 		val wrappedToken = keystoreCipher.encrypt(token.toByteArray(Charsets.UTF_8))
 		cachedToken.set(token)
@@ -228,6 +252,7 @@ class VaultKeyStore @Inject constructor(
 			remove(KEY_LAST_LOCAL_PUSH_TS)
 			remove(KEY_LAST_SYNC_TS)
 			remove(KEY_KNOWN_BOOKMARKS)
+			remove(KEY_DECRYPT_FAILURES)
 			remove(KEY_CONFLICT_VERSION)
 			remove(KEY_CONFLICT_TIME)
 			remove(KEY_CONFLICT_MESSAGE)
@@ -235,6 +260,66 @@ class VaultKeyStore @Inject constructor(
 		}
 		runCatchingCancellable { keystoreCipher.deleteKey() }.onFailure { it.printStackTraceDebug() }
 		refreshState()
+	}
+
+	private fun sanitizeStoredSyncUrlLocked() {
+		val stored = prefs.getString(KEY_SYNC_URL, null)?.trim()?.trimEnd('/')
+		if (stored.isNullOrBlank()) return
+		val valid = runCatching { SyncSettings.normalizeHttpsUrl(stored) }.getOrNull()
+		if (valid == null) {
+			handleInvalidStoredSyncUrlLocked()
+		}
+	}
+
+	private fun handleInvalidStoredSyncUrlLocked() {
+		val wasSignedIn = isSignedIn()
+		cachedVaultKey.getAndSet(null)?.fill(0)
+		cachedToken.set(null)
+		prefs.edit {
+			remove(KEY_SYNC_URL)
+			if (wasSignedIn) {
+				remove(KEY_USER_ID)
+				remove(KEY_EMAIL)
+				remove(KEY_VAULT_KEY_ENC)
+				remove(KEY_JWT_ENC)
+				remove(KEY_SNAPSHOT_VERSION)
+				remove(KEY_ITEMS_SINCE_TS)
+				remove(KEY_LAST_LOCAL_PUSH_TS)
+				remove(KEY_LAST_SYNC_TS)
+				remove(KEY_KNOWN_BOOKMARKS)
+				remove(KEY_DECRYPT_FAILURES)
+				remove(KEY_CONFLICT_VERSION)
+				remove(KEY_CONFLICT_TIME)
+				remove(KEY_CONFLICT_MESSAGE)
+				putString(KEY_LAST_ERROR, INSECURE_SERVER_ERROR)
+			}
+		}
+		if (wasSignedIn) {
+			runCatchingCancellable { keystoreCipher.deleteKey() }.onFailure { it.printStackTraceDebug() }
+		}
+	}
+
+	private fun readDecryptFailuresLocked(): MutableMap<String, Int> {
+		val entries = prefs.getStringSet(KEY_DECRYPT_FAILURES, emptySet()).orEmpty()
+		val result = LinkedHashMap<String, Int>(entries.size)
+		for (entry in entries) {
+			val sep = entry.lastIndexOf('=')
+			if (sep > 0) {
+				val id = entry.substring(0, sep)
+				val count = entry.substring(sep + 1).toIntOrNull()
+				if (count != null && count > 0) {
+					result[id] = count
+				}
+			}
+		}
+		return result
+	}
+
+	private fun writeDecryptFailuresLocked(map: Map<String, Int>) {
+		val encoded = map.entries.mapTo(HashSet(map.size)) { (id, count) -> "$id=$count" }
+		prefs.edit {
+			if (encoded.isEmpty()) remove(KEY_DECRYPT_FAILURES) else putStringSet(KEY_DECRYPT_FAILURES, encoded)
+		}
 	}
 
 	private fun handleKeystoreDecryptFailure() {
@@ -274,23 +359,26 @@ class VaultKeyStore @Inject constructor(
 		)
 	}
 
-	private companion object {
-		const val PREFS_NAME = "futon_sync_vault"
-		const val KEY_SYNC_URL = "sync_url"
-		const val KEY_USER_ID = "user_id"
-		const val KEY_EMAIL = "email"
-		const val KEY_VAULT_KEY_ENC = "vault_key_enc"
-		const val KEY_JWT_ENC = "jwt_enc"
-		const val KEY_SNAPSHOT_VERSION = "snapshot_version"
-		const val KEY_ITEMS_SINCE_TS = "items_since_ts"
-		const val KEY_LAST_LOCAL_PUSH_TS = "last_local_push_ts"
-		const val KEY_LAST_SYNC_TS = "last_sync_ts"
-		const val KEY_KNOWN_BOOKMARKS = "known_bookmark_ids"
-		const val KEY_AUTO_SYNC = "auto_sync"
-		const val KEY_BIOMETRIC_UNLOCK = "biometric_unlock"
-		const val KEY_CONFLICT_VERSION = "conflict_version"
-		const val KEY_CONFLICT_TIME = "conflict_time"
-		const val KEY_CONFLICT_MESSAGE = "conflict_message"
-		const val KEY_LAST_ERROR = "last_error"
+	internal companion object {
+		private const val PREFS_NAME = "futon_sync_vault"
+		private const val KEY_SYNC_URL = "sync_url"
+		private const val KEY_USER_ID = "user_id"
+		private const val KEY_EMAIL = "email"
+		private const val KEY_VAULT_KEY_ENC = "vault_key_enc"
+		private const val KEY_JWT_ENC = "jwt_enc"
+		private const val KEY_SNAPSHOT_VERSION = "snapshot_version"
+		private const val KEY_ITEMS_SINCE_TS = "items_since_ts"
+		private const val KEY_LAST_LOCAL_PUSH_TS = "last_local_push_ts"
+		private const val KEY_LAST_SYNC_TS = "last_sync_ts"
+		private const val KEY_KNOWN_BOOKMARKS = "known_bookmark_ids"
+		private const val KEY_DECRYPT_FAILURES = "decrypt_fail_counts"
+		private const val KEY_AUTO_SYNC = "auto_sync"
+		const val INSECURE_SERVER_ERROR =
+			"Removed insecure HTTP sync server; please sign in again with an HTTPS server."
+		private const val KEY_BIOMETRIC_UNLOCK = "biometric_unlock"
+		private const val KEY_CONFLICT_VERSION = "conflict_version"
+		private const val KEY_CONFLICT_TIME = "conflict_time"
+		private const val KEY_CONFLICT_MESSAGE = "conflict_message"
+		private const val KEY_LAST_ERROR = "last_error"
 	}
 }

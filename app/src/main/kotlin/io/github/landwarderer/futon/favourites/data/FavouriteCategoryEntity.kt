@@ -50,4 +50,8 @@ data class FavouriteCategoryEntity(
 		result = 31 * result + isVisibleInLibrary.hashCode()
 		return result
 	}
+
+	companion object {
+		const val DEFAULT_SYNC_ID = "default-read-later"
+	}
 }

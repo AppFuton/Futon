@@ -5,10 +5,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import io.github.landwarderer.futon.backups.data.BackupRepository
 import io.github.landwarderer.futon.core.db.MangaDatabase
 import io.github.landwarderer.futon.core.exceptions.SyncApiException
+import io.github.landwarderer.futon.core.util.ext.printStackTraceDebug
 import io.github.landwarderer.futon.sync.crypto.SyncConflictInfo
 import io.github.landwarderer.futon.sync.crypto.VaultKeyStore
 import io.github.landwarderer.futon.sync.crypto.ZeroKnowledgeCrypto
@@ -20,6 +23,7 @@ import io.github.landwarderer.futon.sync.data.model.VaultDownloadResult
 import io.github.landwarderer.futon.sync.data.model.VaultItemDto
 import io.github.landwarderer.futon.sync.data.model.VaultItemUpsertDto
 import java.net.HttpURLConnection
+import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -88,22 +92,27 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 						)
 					}
 				}
-				syncGranularItemsInternal(syncUrl, token, userId, vaultKey)
+				val hasDecryptWarning = syncGranularItemsInternal(syncUrl, token, userId, vaultKey)
 				val outcome = if (includeVaultSnapshot) {
 					uploadVaultSnapshotInternal(syncUrl, token, userId, vaultKey, forceOverwrite = false)
 				} else {
 					VaultSyncOutcome.UpToDate
 				}
-				if (outcome !is VaultSyncOutcome.Conflict) {
+				if (outcome !is VaultSyncOutcome.Conflict && !hasDecryptWarning) {
 					vaultKeyStore.setLastError(null)
 				}
 				outcome
+			} catch (e: CancellationException) {
+				throw e
 			} catch (e: SyncApiException) {
 				if (e.code == HttpURLConnection.HTTP_UNAUTHORIZED) {
 					vaultKeyStore.setLastError("Session expired. Sign in again to continue syncing.")
 				} else {
 					vaultKeyStore.setLastError(e.message)
 				}
+				throw e
+			} catch (e: Throwable) {
+				vaultKeyStore.setLastError(e.message ?: "Sync failed")
 				throw e
 			} finally {
 				vaultKey.fill(0)
@@ -117,10 +126,14 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 			val userId = checkNotNull(vaultKeyStore.getUserId()) { "Missing user id" }
 			val vaultKey = checkNotNull(vaultKeyStore.getVaultKey()) { "Vault is locked" }
 			try {
-				syncGranularItemsInternal(vaultKeyStore.syncUrl, token, userId, vaultKey)
-				vaultKeyStore.setLastError(null)
-			} catch (e: SyncApiException) {
-				vaultKeyStore.setLastError(e.message)
+				val hasDecryptWarning = syncGranularItemsInternal(vaultKeyStore.syncUrl, token, userId, vaultKey)
+				if (!hasDecryptWarning) {
+					vaultKeyStore.setLastError(null)
+				}
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Throwable) {
+				vaultKeyStore.setLastError(e.message ?: "Sync failed")
 				throw e
 			} finally {
 				vaultKey.fill(0)
@@ -380,7 +393,7 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 		token: String,
 		userId: String,
 		vaultKey: ByteArray,
-	) {
+	): Boolean {
 		val since = vaultKeyStore.itemsSinceTimestamp.takeIf { it > 0L }
 		val pulledItems = ArrayList<VaultItemDto>()
 		var pullServerTimestamp = vaultKeyStore.itemsSinceTimestamp
@@ -407,8 +420,9 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 			nextCursor = page.nextCursor
 		}
 
+		var skippedCorruptCount = 0
 		if (pulledItems.isNotEmpty()) {
-			applyRemoteItems(pulledItems, userId, vaultKey)
+			skippedCorruptCount = applyRemoteItems(pulledItems, userId, vaultKey)
 		}
 		if (pullServerTimestamp > vaultKeyStore.itemsSinceTimestamp) {
 			vaultKeyStore.itemsSinceTimestamp = pullServerTimestamp
@@ -429,27 +443,56 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 		vaultKeyStore.lastLocalPushTimestamp = pushStartTime
 		vaultKeyStore.lastSyncTimestamp = System.currentTimeMillis()
 		runGcAfterPush()
+		if (skippedCorruptCount > 0) {
+			vaultKeyStore.setLastError(
+				"Skipped $skippedCorruptCount unreadable sync item(s) after $MAX_DECRYPT_ATTEMPTS failed decryption attempts.",
+			)
+			return true
+		}
+		return false
 	}
 
 	private suspend fun applyRemoteItems(
 		remoteItems: List<VaultItemDto>,
 		userId: String,
 		vaultKey: ByteArray,
-	) {
+	): Int {
 		val decryptedPayloads = ArrayList<Pair<VaultItemDto, GranularSyncItemPayload>>(remoteItems.size)
+		var skippedCorruptCount = 0
 		for (dto in remoteItems) {
-			val plaintext = crypto.decryptEnvelope(
-				key = vaultKey,
-				envelope = dto.encryptedPayload,
-				aad = crypto.aadForItem(userId, dto.id),
-			)
-			val payload = json.decodeFromString(
-				GranularSyncItemPayload.serializer(),
-				plaintext.toString(Charsets.UTF_8),
-			)
+			val plaintext = runCatchingCancellable {
+				crypto.decryptEnvelope(
+					key = vaultKey,
+					envelope = dto.encryptedPayload,
+					aad = crypto.aadForItem(userId, dto.id),
+				)
+			}.getOrElse { error ->
+				error.printStackTraceDebug()
+				val attempts = vaultKeyStore.incrementDecryptFailure(dto.id)
+				if (attempts < MAX_DECRYPT_ATTEMPTS) {
+					val msg = "Sync paused: failed to decrypt item ${dto.id} (attempt $attempts/$MAX_DECRYPT_ATTEMPTS)"
+					vaultKeyStore.setLastError(msg)
+					throw IllegalStateException(msg, error)
+				}
+				vaultKeyStore.clearDecryptFailure(dto.id)
+				skippedCorruptCount++
+				continue
+			}
+			vaultKeyStore.clearDecryptFailure(dto.id)
+
+			val payload = try {
+				json.decodeFromString(
+					GranularSyncItemPayload.serializer(),
+					plaintext.toString(Charsets.UTF_8),
+				)
+			} catch (e: SerializationException) {
+				// Forward-compatible: skip unknown payload types added in newer app versions
+				e.printStackTraceDebug()
+				continue
+			}
 			decryptedPayloads += dto to payload
 		}
-		if (decryptedPayloads.isEmpty()) return
+		if (decryptedPayloads.isEmpty()) return skippedCorruptCount
 
 		// Apply categories before favourites so cross-device sync_id lookups resolve
 		val ordered = decryptedPayloads.sortedBy { (_, payload) ->
@@ -567,6 +610,7 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 			}
 		}
 		vaultKeyStore.saveKnownBookmarkIds(knownBookmarks)
+		return skippedCorruptCount
 	}
 
 	private suspend fun collectOutgoingItems(
@@ -771,5 +815,6 @@ class ZeroKnowledgeSyncRepository @Inject constructor(
 		const val ZSTD_LEVEL = 3
 		const val MAX_ITEMS_BATCH_BYTES = 1_500_000 // safely under 2 MB server limit
 		const val MAX_PULL_PAGES = 100
+		const val MAX_DECRYPT_ATTEMPTS = 3
 	}
 }

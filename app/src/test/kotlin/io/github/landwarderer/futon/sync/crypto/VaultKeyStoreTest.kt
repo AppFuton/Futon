@@ -71,9 +71,15 @@ class VaultKeyStoreTest {
 	}
 
 	@Test
-	fun syncUrl_rejectsHttpAndFallsBackOnLegacyHttpPref() {
+	fun syncUrl_rejectsHttpAndSignsOutLegacyHttpSession() {
 		val prefs = InMemoryPrefs()
-		prefs.edit().putString("sync_url", "http://legacy.example.com").commit()
+		prefs.edit()
+			.putString("sync_url", "http://legacy.example.com")
+			.putString("user_id", "uid-1")
+			.putString("email", "a@b.com")
+			.putString("vault_key_enc", "enc")
+			.putString("jwt_enc", "tok")
+			.commit()
 		val cipher = object : AndroidKeystoreCipher() {
 			override fun encrypt(plaintext: ByteArray): String = ""
 			override fun decrypt(encoded: String): ByteArray = ByteArray(0)
@@ -81,7 +87,10 @@ class VaultKeyStoreTest {
 		}
 		val store = VaultKeyStore(createContext(prefs), cipher)
 
+		// Must clear legacy HTTP session instead of sending old token to defaultSyncUrl
+		assertFalse(store.isSignedIn())
 		assertEquals("https://sync.futonapp.pages.dev", store.syncUrl)
+		assertEquals(VaultKeyStore.INSECURE_SERVER_ERROR, store.sessionState.value.lastError)
 		try {
 			store.syncUrl = "http://insecure.example.com"
 			fail("Expected IllegalArgumentException for http:// sync URL")

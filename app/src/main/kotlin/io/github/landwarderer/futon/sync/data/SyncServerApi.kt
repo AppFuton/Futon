@@ -288,18 +288,7 @@ class SyncServerApi @Inject constructor(
 		return cleaned.toLongOrNull()
 	}
 
-	internal fun normalizeBaseUrl(baseUrl: String): String {
-		val trimmed = baseUrl.trim().trimEnd('/')
-		require(trimmed.isNotEmpty()) { "Sync server URL cannot be blank" }
-		val withScheme = when {
-			trimmed.startsWith("https://", ignoreCase = true) -> trimmed
-			trimmed.contains("://") -> throw IllegalArgumentException("Sync server URL must use HTTPS")
-			else -> "https://$trimmed"
-		}
-		val parsed = withScheme.toHttpUrl()
-		require(parsed.isHttps) { "Sync server URL must use HTTPS" }
-		return withScheme
-	}
+	internal fun normalizeBaseUrl(baseUrl: String): String = SyncSettings.normalizeHttpsUrl(baseUrl)
 
 	companion object {
 		const val MAX_VAULT_BYTES = 25 * 1024 * 1024

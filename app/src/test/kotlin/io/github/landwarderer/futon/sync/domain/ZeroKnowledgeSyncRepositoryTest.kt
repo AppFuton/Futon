@@ -222,14 +222,55 @@ class ZeroKnowledgeSyncRepositoryTest {
 		assertNotNull(db.history[20L])
 		assertEquals(1600L, harness.keyStore.itemsSinceTimestamp)
 
-		// Sync 3: corrupt item fails decrypt -> must throw and NOT advance cursor past 1600
+		// Sync 3 & 4: corrupt item fails decrypt -> holds cursor and surfaces clear error for attempts 1 & 2
 		returnCorrupt = true
 		try {
 			harness.repo.syncGranularItemsOnly()
-			fail("Expected decrypt failure to abort pull")
+			fail("Expected decrypt failure on attempt 1")
 		} catch (_: Exception) {
 		}
 		assertEquals(1600L, harness.keyStore.itemsSinceTimestamp)
+		assertTrue(harness.keyStore.sessionState.value.lastError?.contains("attempt 1/3") == true)
+
+		try {
+			harness.repo.syncGranularItemsOnly()
+			fail("Expected decrypt failure on attempt 2")
+		} catch (_: Exception) {
+		}
+		assertEquals(1600L, harness.keyStore.itemsSinceTimestamp)
+		assertTrue(harness.keyStore.sessionState.value.lastError?.contains("attempt 2/3") == true)
+
+		// Attempt 3: skips the unreadable item, advances cursor, and records warning
+		harness.repo.syncGranularItemsOnly()
+		assertEquals(1600L, harness.keyStore.itemsSinceTimestamp)
+		assertTrue(harness.keyStore.sessionState.value.lastError?.contains("Skipped 1 unreadable") == true)
+	}
+
+	@Test
+	fun granularSync_skipsUnknownPayloadTypesWithoutWedgingCursor() = runTest {
+		val db = FakeDb()
+		val unknownEnvelope = crypto.encryptEnvelope(
+			key = vaultKey,
+			plaintext = """{"type":"future_item_v2","foo":"bar"}""".toByteArray(Charsets.UTF_8),
+			aad = crypto.aadForItem(userId, "future:1"),
+		)
+		val unknownDto = VaultItemDto("future:1", userId, unknownEnvelope, 1L, null, 2500L, 2500L)
+
+		val harness = createHarness(db) { req ->
+			when {
+				req.method == "GET" && req.url.encodedPath == "/api/items" ->
+					jsonResp(req, 200, json.encodeToString(GetItemsResponse.serializer(), GetItemsResponse(listOf(unknownDto), 2600L)))
+
+				req.method == "POST" && req.url.encodedPath == "/api/items" ->
+					jsonResp(req, 200, """{"synced":[],"server_timestamp":2600}""")
+
+				else -> error("Unexpected ${req.method} ${req.url.encodedPath}")
+			}
+		}
+
+		harness.repo.syncGranularItemsOnly()
+		assertEquals(2600L, harness.keyStore.itemsSinceTimestamp)
+		assertNull(harness.keyStore.sessionState.value.lastError)
 	}
 
 	@Test

@@ -4,8 +4,8 @@ import android.content.res.Resources
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.landwarderer.futon.R
+import io.github.landwarderer.futon.favourites.data.FavouriteCategoryEntity
 import org.koitharu.kotatsu.parsers.model.SortOrder
-import java.util.UUID
 
 class DatabasePrePopulateCallback(private val resources: Resources) : RoomDatabase.Callback() {
 
@@ -22,7 +22,7 @@ class DatabasePrePopulateCallback(private val resources: Resources) : RoomDataba
 				1,
 				0L,
 				now,
-				UUID.randomUUID().toString(),
+				FavouriteCategoryEntity.DEFAULT_SYNC_ID,
 			)
 		)
 	}

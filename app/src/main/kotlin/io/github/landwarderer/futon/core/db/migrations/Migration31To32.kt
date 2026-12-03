@@ -2,6 +2,7 @@ package io.github.landwarderer.futon.core.db.migrations
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import io.github.landwarderer.futon.favourites.data.FavouriteCategoryEntity
 
 class Migration31To32 : Migration(31, 32) {
 
@@ -14,6 +15,9 @@ class Migration31To32 : Migration(31, 32) {
 		)
 		db.execSQL(
 			"ALTER TABLE `favourite_categories` ADD COLUMN `sync_id` TEXT NOT NULL DEFAULT ''",
+		)
+		db.execSQL(
+			"UPDATE `favourite_categories` SET `sync_id` = '${FavouriteCategoryEntity.DEFAULT_SYNC_ID}' WHERE `category_id` = 1 AND `deleted_at` = 0",
 		)
 		db.execSQL(
 			"""UPDATE `favourite_categories` SET `sync_id` = lower(
