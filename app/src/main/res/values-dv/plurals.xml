@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="items">
+        <item quantity="one">%1$d އެއްޗެއް</item>
+        <item quantity="other">%1$d އެއްޗެހި</item>
+    </plurals>
+    <plurals name="new_chapters">
+        <item quantity="one">%1$d އާ ޗެޕްޓާ</item>
+        <item quantity="other">%1$d އާ ޗެޕްޓާތައް</item>
+    </plurals>
+    <plurals name="chapters">
+        <item quantity="one">%1$d ޗެޕްޓާ</item>
+        <item quantity="other">%1$d ޗެޕްޓާތައް</item>
+    </plurals>
+    <plurals name="minutes_ago">
+        <item quantity="one">%1$d މިނެޓެއް ކުރިން</item>
+        <item quantity="other">%1$d މިނަޓު ކުރިން</item>
+    </plurals>
+    <plurals name="hours_ago">
+        <item quantity="one">%1$d ގަޑީރެއް ކުރިން</item>
+        <item quantity="other">%1$d ގަޑީރު ކުރިން</item>
+    </plurals>
+    <plurals name="days_ago">
+        <item quantity="one">%1$d ދުވަހެއް ކުރިން</item>
+        <item quantity="other">%1$d ދުވަސް ކުރިން</item>
+    </plurals>
+    <plurals name="months_ago">
+        <item quantity="one">%1$d މަހެއް ކުރިން</item>
+        <item quantity="other">‘%1$d މަސް ކުރިން</item>
+    </plurals>
+    <plurals name="hours">
+        <item quantity="one">%1$d ގަޑީރު</item>
+        <item quantity="other">%1$d ގަޑިއިރު</item>
+    </plurals>
+    <plurals name="minutes">
+        <item quantity="one">%1$d މިނަޓެއް</item>
+        <item quantity="other">%1$d މިނަޓު</item>
+    </plurals>
+</resources>
