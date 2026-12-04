@@ -1,7 +1,8 @@
 package io.github.landwarderer.futon.core.db
 
+import io.github.landwarderer.futon.core.model.getActiveParsersBundle
 import org.koitharu.kotatsu.parsers.model.ContentType
-import org.koitharu.kotatsu.parsers.model.MangaParserSource
+import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 
 /**
  * SQL predicate selecting library manga of the given [contentType], for a query joined with `manga`.
@@ -15,7 +16,7 @@ import org.koitharu.kotatsu.parsers.model.MangaParserSource
  */
 internal fun contentTypeCondition(
 	contentType: ContentType,
-	parserSources: Collection<MangaParserSource> = MangaParserSource.entries,
+	parserSources: Collection<ParserMangaSource> = getActiveParsersBundle().sources,
 ): String {
 	val conditions = ArrayList<String>(2)
 	val sourceNames = parserSources.filter { it.contentType == contentType }

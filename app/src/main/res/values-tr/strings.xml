@@ -517,7 +517,6 @@
     <string name="skip">Atla</string>
     <string name="color_correction_apply_text">Bu ayarlar genel olarak veya yalnızca geçerli mangaya uygulanabilir. Genel olarak uygulanırsa, bireysel ayarlar geçersiz kılınmaz.</string>
     <string name="grayscale">Gri tonlamalı</string>
-    <string name="welcome_text">Lütfen hangi içerik kaynaklarını etkinleştirmek istediğinizi seçin. Bu daha sonra ayarlardan da yapılandırılabilir</string>
     <string name="sync_auth">Eşitleme hesabında oturum aç</string>
     <string name="restore">Geri yükle</string>
     <string name="backup_date_">Yedekleme tarihi: %s</string>

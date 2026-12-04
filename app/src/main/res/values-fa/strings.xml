@@ -527,7 +527,6 @@
     <string name="error_filter_states_genre_not_supported">این منبع از فیلتر هم‌زمان بر پایه‌ی ژانر و وضعیت پشتیبانی نمی‌کند</string>
     <string name="genres_search_hint">برای شروع ژانر مورد نظر خود را بنویسید</string>
     <string name="disable_battery_optimization_summary_downloads">اگر مشکلی با بارگیری دارید،‌ممکن است به شروع شدن آن کمک کند</string>
-    <string name="welcome_text">لطفا منابع محتوا مورد نظر خود را انتخاب کنید. این بخش را میتوان بعدا از طریق تنظیمات تغییر داد</string>
     <string name="sync_auth">برای همگام سازی حساب وارد شوید</string>
     <string name="restore">بازیابی</string>
     <string name="backup_date_">تاریخ پشتیبان:‌ %s</string>

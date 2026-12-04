@@ -38,6 +38,8 @@ import org.koitharu.kotatsu.parsers.util.mapNotNullToSet
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -55,6 +57,7 @@ class AppShortcutManager @Inject constructor(
 	private val iconSize by lazy {
 		Size(ShortcutManagerCompat.getIconMaxWidth(context), ShortcutManagerCompat.getIconMaxHeight(context))
 	}
+	@Volatile
 	private var shortcutsUpdateJob: Job? = null
 
 	init {
@@ -65,10 +68,13 @@ class AppShortcutManager @Inject constructor(
 		if (!settings.isDynamicShortcutsEnabled) {
 			return
 		}
-		val prevJob = shortcutsUpdateJob
-		shortcutsUpdateJob = processLifecycleScope.launch(Dispatchers.IO) {
-			prevJob?.join()
-			updateShortcutsImpl()
+		synchronized(this) {
+			val prevJob = shortcutsUpdateJob
+			shortcutsUpdateJob = processLifecycleScope.launch(Dispatchers.IO) {
+				prevJob?.cancelAndJoin()
+				delay(SHORTCUT_UPDATE_DEBOUNCE_MS)
+				updateShortcutsImpl()
+			}
 		}
 	}
 
@@ -90,6 +96,7 @@ class AppShortcutManager @Inject constructor(
 	}
 
 	suspend fun requestPinShortcut(manga: Manga): Boolean = try {
+		mangaRepository.storeManga(manga, replaceExisting = false)
 		ShortcutManagerCompat.requestPinShortcut(context, buildShortcutInfo(manga), null)
 	} catch (e: IllegalStateException) {
 		e.printStackTraceDebug("AppShortcutManager::requestPinShortcut")
@@ -162,7 +169,6 @@ class AppShortcutManager @Inject constructor(
 			onSuccess = { IconCompat.createWithAdaptiveBitmap(it) },
 			onFailure = { IconCompat.createWithResource(context, R.drawable.ic_shortcut_default) },
 		)
-		mangaRepository.storeManga(manga, replaceExisting = true)
 		val title = manga.title.ifEmpty {
 			manga.altTitles.firstOrNull()
 		}.ifNullOrEmpty {
@@ -209,5 +215,6 @@ class AppShortcutManager @Inject constructor(
 
 		/** How much extra history to read when adult titles are being filtered out. */
 		const val HISTORY_OVERFETCH = 4
+		const val SHORTCUT_UPDATE_DEBOUNCE_MS = 300L
 	}
 }

@@ -20,7 +20,7 @@ data class DayRead(
  * Everything the history views show, prepared away from the main thread.
  * [ranked] orders [entries] by recent reading activity, and [days] groups the reading by calendar day.
  */
-class HistoryViewsState(
+data class HistoryViewsState(
 	val entries: List<HistoryEntry>,
 	val isStatsEnabled: Boolean,
 	val ranked: List<HistoryEntry>,

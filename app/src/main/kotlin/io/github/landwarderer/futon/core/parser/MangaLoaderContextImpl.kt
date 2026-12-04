@@ -24,6 +24,7 @@ import io.github.landwarderer.futon.core.util.ext.toMimeType
 import io.github.landwarderer.futon.core.util.ext.use
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaParser
+import org.koitharu.kotatsu.parsers.ParsersBundle
 import org.koitharu.kotatsu.parsers.bitmap.Bitmap
 import org.koitharu.kotatsu.parsers.config.MangaSourceConfig
 import org.koitharu.kotatsu.parsers.model.MangaSource
@@ -43,6 +44,7 @@ import kotlin.io.use
 class MangaLoaderContextImpl @Inject constructor(
     @MangaHttpClient override val httpClient: OkHttpClient,
     override val cookieJar: MutableCookieJar,
+    override val parsers: ParsersBundle,
     @ApplicationContext private val androidContext: Context,
     private val webViewExecutor: WebViewExecutor,
     private val webViewRequestInterceptorExecutor: WebViewRequestInterceptorExecutor,

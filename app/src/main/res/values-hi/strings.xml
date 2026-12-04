@@ -555,7 +555,6 @@
     <string name="color_correction_apply_text">ये सेटिंग्स विश्व स्तर पर या केवल वर्तमान मंगा पर लागू की जा सकती हैं। यदि विश्व स्तर पर लागू किया जाता है, तो व्यक्तिगत सेटिंग्स को अध्यारोहण नहीं किया जाएगा।</string>
     <string name="this_manga">यह मंगा</string>
     <string name="error_filter_locale_genre_not_supported">शैलियों और स्थान दोनों के आधार पर फिल्टर करना इस स्रोत द्वारा समर्थित नहीं है</string>
-    <string name="welcome_text">कृपया चुनें कि आप कौन से सामग्री स्रोत सक्षम करना चाहते हैं। इसे बाद में सेटिंग्स में भी विन्यस्त किया जा सकता है</string>
     <string name="sync_auth">खाता समन्वयन करने के लिए लॉगिन करें</string>
     <string name="error_filter_states_genre_not_supported">शैलियों और राज्यों दोनों द्वारा फिल्टर करना इस स्रोत द्वारा समर्थित नहीं है</string>
     <string name="prev_chapter">पिछला अध्याय</string>

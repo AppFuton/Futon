@@ -516,7 +516,6 @@
     <string name="skip">Laktawan</string>
     <string name="color_correction_apply_text">Ang mga setting na ito ay maaaring ilapat sa pangkahalatan o sa kasalukuyang manga lamang. Kung inilapat sa pangkahalatan, hindi ma-override ang mga indibidwal na setting.</string>
     <string name="grayscale">Walang kulay</string>
-    <string name="welcome_text">Piliin kung anong mga content source ang gusto mo i-enable. Pwede rin ito ayusin mamaya sa mga setting</string>
     <string name="restore">Ibalik</string>
     <string name="disable_battery_optimization_summary_downloads">Baka makatulong sa pag-simula ng download kung mayroong isyu</string>
     <string name="backup_date_">Petsa ng pag-backup: %s</string>

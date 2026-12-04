@@ -26,6 +26,7 @@ class HistoryWheelView(
 	private val binding = ViewHistoryWheelBinding.inflate(LayoutInflater.from(context), this)
 	private val spines = SpineArcView(context, SpineBinder(analyzer, scope))
 	private var entries: List<HistoryEntry> = emptyList()
+	private var hasState = false
 	private var selectedId: Long? = null
 
 	/** Picked in the History settings. */
@@ -53,6 +54,10 @@ class HistoryWheelView(
 
 	override fun setState(state: HistoryViewsState) {
 		val entries = state.entries
+		if (hasState && this.entries == entries) {
+			return
+		}
+		hasState = true
 		this.entries = entries
 		val index = entries.indexOfFirst { it.manga.id == selectedId }.coerceAtLeast(0)
 		selectedId = entries.getOrNull(index)?.manga?.id

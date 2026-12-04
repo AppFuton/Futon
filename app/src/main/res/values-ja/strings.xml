@@ -525,7 +525,6 @@
     <string name="error_filter_locale_genre_not_supported">このソースでは、ジャンルとロケールの両方でフィルタリングすることはサポートされていません</string>
     <string name="genres_search_hint">ジャンル名を入力してください</string>
     <string name="disable_battery_optimization_summary_downloads">ダウンロードに問題がある場合、これを試すと開始できるかもしれません</string>
-    <string name="welcome_text">有効にしたいコンテンツソースを選択してください。設定画面で後から変更することも可能です。</string>
     <string name="sync_auth">アカウントを同期するためにログインしてください</string>
     <string name="restore">復元</string>
     <string name="backup_date_">バックアップ日時: %s</string>

@@ -136,14 +136,14 @@ spacing:
 
 ## Brand & Style
 
-This design system is a high-fidelity implementation of Material Design 3 (M3) tailored for an immersive, premium dark-mode media experience. It balances the structured utility of a content-heavy reader with the "luxurious" tactile feel of high-end consumer hardware.
+This design system adapts Material Design 3 (M3) for a dark-mode reader. It balances dense library metadata with low-glare reading surfaces.
 
-The aesthetic is defined by **Warm Minimalism**. We avoid sterile pure blacks in favor of deep, velvet-toned obsidian neutrals that provide a sophisticated backdrop for vibrant manga artwork and long-form light novel prose. The emotional response should be one of "focused luxury"—where the interface recedes to highlight content but feels substantial and responsive when engaged.
+The baseline aesthetic uses **Warm Minimalism**: dark obsidian neutrals instead of pure black, paired with high-contrast accents for primary actions and reading progress. `Onyx Gold` above is the reference dark/AMOLED palette; Futon also supports dynamic Material You colors, 9 preset colored themes, and custom imported themes.
 
 Key characteristics include:
-- **Depth through Tone:** Utilizing the M3 tonal surface system to create hierarchy without heavy drop shadows.
-- **High-Contrast Accents:** Using a singular, vibrant gold brand color for all primary interactions and progress indicators.
-- **Fluid Responsiveness:** Smooth transitions between library views, manga reading, and novel reading modes.
+- **Depth through Tone:** M3 tonal surfaces create hierarchy without heavy drop shadows.
+- **High-Contrast Accents:** A single gold accent marks primary buttons, active tabs, and progress indicators.
+- **Mode Transitions:** Shared navigation and surface tokens across library views, manga reading, and novel reading modes.
 
 ## Colors
 
@@ -155,11 +155,11 @@ The color system is built on a foundation of **Velvet Black** to minimize eye st
 - **Surfaces:** Containers use the `warm-obsidian` hex to distinguish elevated panels from the base background. For devices with OLED displays, the system allows for a "True Black" override using `#000000`.
 
 ### Novel Reading Themes
-For long-form reading comfort, the novel reader provides dedicated color palettes:
-- **Dark (Default):** Deep charcoal (`#141414`) background with soft silver text (`#E0E0E0`) for reduced eye strain in dark environments.
-- **Sepia:** Warm parchment (`#FBF0D9`) background with deep walnut text (`#5F4B32`) to filter blue light during extended day reading.
-- **Light:** Crisp white (`#FFFFFF`) background with charcoal text (`#212121`) for high-glare environments.
-- **OLED:** Pitch black (`#000000`) with pure white (`#FFFFFF`) text for maximum power savings on OLED displays.
+For long-form reading, the novel reader provides four palettes:
+- **Dark (Default):** Charcoal (`#141414`) background with silver text (`#E0E0E0`) for low-light reading.
+- **Sepia:** Parchment (`#FBF0D9`) background with brown text (`#5F4B32`) to reduce blue light.
+- **Light:** White (`#FFFFFF`) background with dark gray text (`#212121`) for bright lighting.
+- **OLED:** Pure black (`#000000`) background with white (`#FFFFFF`) text for OLED displays.
 
 ## Typography
 
@@ -172,11 +172,11 @@ This design system uses **Inter** for its neutral, highly legible characteristic
 ### Light Novel & Prose Typography
 Prose reading uses a customizable typographic engine configured via CSS root variables:
 - **Font Scale & Family:** Configurable serif / system font scaling from `12sp` to `32sp` (default: `18sp`).
-- **Vertical Rhythm:** Generous `1.6x` line spacing multiplier (adjustable `1.2x`–`2.2x`) and `1.0em` paragraph spacing to facilitate effortless scanning.
+- **Vertical Rhythm:** `1.6x` default line spacing multiplier (adjustable `1.2x`-`2.2x`) and `1.0em` paragraph spacing.
 - **Alignment:** Left-aligned by default with optional full justification or centered layout.
 
 ### Watermark Mode Indicator Typography
-The home screen features a centered, high-altitude vertical Japanese Kanji watermark that intuitively signals the active app mode: `漫\n画` for Manga Mode and `小\n説` for Light Novel Mode.
+The home screen shows a centered vertical Japanese Kanji watermark indicating the active mode: `漫\n画` for Manga Mode and `小\n説` for Light Novel Mode.
 - **Scale & Presence:** Rendered at `130sp` with tight `0.9` line spacing at a subtle `10%` alpha (`android:alpha="0.10"`), floating unobtrusively beneath library grids.
 - **Kanji Font Selection:** Users can customize typography via `HomeBackgroundFont`:
   - **Light Thin:** *MojiwTegami Standard* (`fonts/MojiwTegami-Standard.ttf`) for an understated, brush-calligraphy aesthetic.
@@ -240,7 +240,12 @@ A bottom sheet modal (`NovelReaderConfigSheet`) surfaced directly from the reade
 - **Theme Palette Selectors:** Circular color chips showcasing real-time background and text preview colors.
 
 ### Mode Switcher Spotlight Overlay
-An onboarding walkthrough component (`ModeSwitcherSpotlightOverlay`) spotlighting the app mode toggle:
-- **Pulsing Halo:** Radial gold glow (`#FEA628`) centered precisely on the mode switch icon with an ease-in-out breathing animation.
-- **Elevated Callout Card:** A Warm Obsidian container with a gold action button ("Got it") guiding first-time or returning users through dual-mode navigation.
+An onboarding overlay (`ModeSwitcherSpotlightOverlay`) that highlights the app mode switch icon once after onboarding (unless the mode switcher is disabled in Settings):
+- **Pulsing Halo:** Radial gold glow (`#FEA628`) centered on the mode switch icon.
+- **Callout Card:** A Warm Obsidian container with a "Got it" action button explaining dual-mode switching.
+
+### Onboarding & Navigation Dock
+- **Onboarding (`OnboardingActivity`):** 5-page `ViewPager2` flow covering Welcome, Dual Reading Modes, Sources & NSFW notice, Quick Setup (backups, sync, local directories, crash reporting, source languages/types), and Ready to Read.
+- **Navigation Bar Dock Styles:** Configurable bottom dock styles (`Cushion`, `Beside`, `Merged`, `Classic`, plus compact `minimal_theme` icon-only mode).
+- **History Views:** Five selectable history presentations (`Recent`, `Calendar`, `Shelf`, `Wheel`, `List`).
 

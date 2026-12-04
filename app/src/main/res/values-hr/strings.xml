@@ -572,7 +572,6 @@
     <string name="globally">Globalno</string>
     <string name="this_manga">Ova manga</string>
     <string name="color_correction_apply_text">Ove postavke mogu se primijeniti globalno ili samo na trenutnu mangu. Ako se primjenjuju globalno, pojedinačne postavke neće biti zamjenjene.</string>
-    <string name="welcome_text">Odaberite koje izvore sadržaja želite omogućiti. To se također može konfigurirati kasnije u postavkama</string>
     <string name="sync_auth">Prijavite se za sinkronizaciju računa</string>
     <string name="prev_page">Prethodna stranica</string>
     <string name="reader_actions">Radnje čitatelja</string>

@@ -578,7 +578,6 @@
     <string name="error_filter_locale_genre_not_supported">வகைகள் மற்றும் இருப்பிடங்கள் இரண்டாலும் வடிகட்டுவது இந்த மூலத்தால் ஆதரிக்கப்படவில்லை</string>
     <string name="error_filter_states_genre_not_supported">வகைகள் மற்றும் மாநிலங்கள் இரண்டாலும் வடிகட்டுவது இந்த மூலத்தால் ஆதரிக்கப்படவில்லை</string>
     <string name="disable_battery_optimization_summary_downloads">உங்களுக்கு ஏதேனும் சிக்கல்கள் இருந்தால் பதிவிறக்கத்தைத் தொடங்க உதவலாம்</string>
-    <string name="welcome_text">நீங்கள் இயக்க விரும்பும் உள்ளடக்க ஆதாரங்களைத் தேர்ந்தெடுக்கவும். இதை பின்னர் அமைப்புகளிலும் கட்டமைக்க முடியும்</string>
     <string name="sync_auth">கணக்கை ஒத்திசைக்க உள்நுழைக</string>
     <string name="category_hidden_done">இந்த வகை முதன்மையான திரையில் இருந்து மறைக்கப்பட்டது மற்றும் பட்டியல் → வகைகளை நிர்வகிக்க முடியும்</string>
     <string name="volume_">தொகுதி %d</string>

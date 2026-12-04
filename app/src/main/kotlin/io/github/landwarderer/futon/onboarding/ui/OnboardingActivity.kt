@@ -1,48 +1,100 @@
 package io.github.landwarderer.futon.onboarding.ui
 
 import android.animation.ValueAnimator
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isInvisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import io.github.landwarderer.futon.R
 import io.github.landwarderer.futon.core.nav.router
 import io.github.landwarderer.futon.core.prefs.AppSettings
 import io.github.landwarderer.futon.core.ui.BaseActivity
 import io.github.landwarderer.futon.core.util.ext.resolveDp
+import io.github.landwarderer.futon.core.util.ext.tryLaunch
 import io.github.landwarderer.futon.databinding.ActivityOnboardingBinding
+import io.github.landwarderer.futon.filter.ui.model.FilterProperty
 import io.github.landwarderer.futon.onboarding.model.OnboardingPage
+import io.github.landwarderer.futon.sync.ui.SyncAuthActivity
+import org.koitharu.kotatsu.parsers.model.ContentType
+import java.util.Locale
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class OnboardingActivity : BaseActivity<ActivityOnboardingBinding>() {
+class OnboardingActivity : BaseActivity<ActivityOnboardingBinding>(), ActivityResultCallback<Uri?> {
 
 	@Inject
 	lateinit var settings: AppSettings
 
+	private val viewModel by viewModels<OnboardingViewModel>()
 	private lateinit var adapter: OnboardingAdapter
 	private var lastSelectedPosition = 0
+	private var isCompleting = false
+
+	private val backupSelectCall = registerForActivityResult(
+		ActivityResultContracts.OpenDocument(),
+		this,
+	)
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		setContentView(ActivityOnboardingBinding.inflate(layoutInflater))
 
-		adapter = OnboardingAdapter {
-			performHapticTap()
-			router.openExtensionDownloader()
-		}
+		adapter = OnboardingAdapter(
+			onQuickActionClick = {
+				performHapticTap()
+				router.openExtensionDownloader()
+			},
+			onBackupClick = {
+				performHapticTap()
+				if (!backupSelectCall.tryLaunch(arrayOf("*/*"))) {
+					Snackbar.make(
+						viewBinding.root,
+						R.string.operation_not_supported,
+						Snackbar.LENGTH_SHORT,
+					).show()
+				}
+			},
+			onSyncClick = {
+				performHapticTap()
+				startActivity(Intent(this, SyncAuthActivity::class.java))
+			},
+			onDirectoriesClick = {
+				performHapticTap()
+				router.openDirectoriesSettings()
+			},
+			onCrashReportingChanged = { isEnabled ->
+				viewModel.setCrashReportingEnabled(isEnabled)
+			},
+			onLocaleChecked = { locale, isChecked ->
+				viewModel.setLocaleChecked(locale, isChecked)
+			},
+			onTypeChecked = { type, isChecked ->
+				viewModel.setTypeChecked(type, isChecked)
+			},
+		)
 
 		viewBinding.viewPager.apply {
 			adapter = this@OnboardingActivity.adapter
-			offscreenPageLimit = 3
+			offscreenPageLimit = OnboardingPage.entries.size - 1
 			setPageTransformer(OnboardingParallaxPageTransformer())
 			registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
 				override fun onPageSelected(position: Int) {
@@ -63,6 +115,26 @@ class OnboardingActivity : BaseActivity<ActivityOnboardingBinding>() {
 					}
 				}
 			})
+		}
+
+		lifecycleScope.launch {
+			repeatOnLifecycle(Lifecycle.State.STARTED) {
+				combine(
+					viewModel.locales,
+					viewModel.types,
+					viewModel.enabledSourcesCount,
+					viewModel.isCrashReportingEnabled,
+				) { locales, types, count, crashReporting ->
+					SetupUiState(locales, types, count, crashReporting)
+				}.collect { state ->
+					adapter.updateSetupState(
+						locales = state.locales,
+						types = state.types,
+						enabledSourcesCount = state.enabledSourcesCount,
+						isCrashReportingEnabled = state.isCrashReportingEnabled,
+					)
+				}
+			}
 		}
 
 		setupDotClickListeners()
@@ -106,6 +178,12 @@ class OnboardingActivity : BaseActivity<ActivityOnboardingBinding>() {
 		triggerPageEntrance(0)
 	}
 
+	override fun onActivityResult(result: Uri?) {
+		if (result != null) {
+			router.showBackupRestoreDialog(result)
+		}
+	}
+
 	override fun onApplyWindowInsets(v: View, insets: WindowInsetsCompat): WindowInsetsCompat {
 		val typeMask = WindowInsetsCompat.Type.systemBars()
 		val barsInsets = insets.getInsets(typeMask)
@@ -124,14 +202,16 @@ class OnboardingActivity : BaseActivity<ActivityOnboardingBinding>() {
 		return insets
 	}
 
+	private fun dotViews(): List<View> = listOf(
+		viewBinding.dot0,
+		viewBinding.dot1,
+		viewBinding.dot2,
+		viewBinding.dot3,
+		viewBinding.dot4,
+	)
+
 	private fun setupDotClickListeners() {
-		val dots = listOf(
-			viewBinding.dot0,
-			viewBinding.dot1,
-			viewBinding.dot2,
-			viewBinding.dot3,
-		)
-		dots.forEachIndexed { index, dot ->
+		dotViews().forEachIndexed { index, dot ->
 			dot.setOnClickListener {
 				if (viewBinding.viewPager.currentItem != index) {
 					performHapticTick(it)
@@ -142,12 +222,7 @@ class OnboardingActivity : BaseActivity<ActivityOnboardingBinding>() {
 	}
 
 	private fun updateDots(selectedIndex: Int) {
-		val dots = listOf(
-			viewBinding.dot0,
-			viewBinding.dot1,
-			viewBinding.dot2,
-			viewBinding.dot3,
-		)
+		val dots = dotViews()
 		val activeWidth = resources.resolveDp(24)
 		val inactiveWidth = resources.resolveDp(8)
 
@@ -224,8 +299,20 @@ class OnboardingActivity : BaseActivity<ActivityOnboardingBinding>() {
 	}
 
 	private fun completeOnboarding() {
-		settings.onboardingVersion = AppSettings.CURRENT_ONBOARDING_VERSION
-		setResult(RESULT_OK)
-		finish()
+		if (isCompleting) return
+		isCompleting = true
+		lifecycleScope.launch {
+			viewModel.awaitPendingSetup()
+			settings.onboardingVersion = AppSettings.CURRENT_ONBOARDING_VERSION
+			setResult(RESULT_OK)
+			finish()
+		}
 	}
+
+	private data class SetupUiState(
+		val locales: FilterProperty<Locale>,
+		val types: FilterProperty<ContentType>,
+		val enabledSourcesCount: Int,
+		val isCrashReportingEnabled: Boolean,
+	)
 }

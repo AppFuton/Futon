@@ -14,7 +14,6 @@ import io.github.landwarderer.futon.core.prefs.observeAsStateFlow
 import io.github.landwarderer.futon.core.ui.BaseViewModel
 import io.github.landwarderer.futon.core.util.ext.MutableEventFlow
 import io.github.landwarderer.futon.core.util.ext.call
-import io.github.landwarderer.futon.explore.data.MangaSourcesRepository
 import io.github.landwarderer.futon.history.data.HistoryRepository
 import io.github.landwarderer.futon.main.domain.ReadingResumeEnabledUseCase
 import org.koitharu.kotatsu.parsers.model.Manga
@@ -27,11 +26,9 @@ class MainViewModel @Inject constructor(
 	trackingRepository: TrackingRepository,
 	private val settings: AppSettings,
 	readingResumeEnabledUseCase: ReadingResumeEnabledUseCase,
-	private val sourcesRepository: MangaSourcesRepository,
 ) : BaseViewModel() {
 
 	val onOpenReader = MutableEventFlow<Manga>()
-	val onFirstStart = MutableEventFlow<Unit>()
 	val onShowOnboarding = MutableEventFlow<Unit>()
 
 	val isResumeEnabled = readingResumeEnabledUseCase()
@@ -81,16 +78,6 @@ class MainViewModel @Inject constructor(
 		launchJob(Dispatchers.IO) {
 			if (settings.onboardingVersion < AppSettings.CURRENT_ONBOARDING_VERSION) {
 				onShowOnboarding.call(Unit)
-			} else if (sourcesRepository.isSetupRequired()) {
-				onFirstStart.call(Unit)
-			}
-		}
-	}
-
-	fun onOnboardingFinished() {
-		launchJob(Dispatchers.IO) {
-			if (sourcesRepository.isSetupRequired()) {
-				onFirstStart.call(Unit)
 			}
 		}
 	}

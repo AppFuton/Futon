@@ -4,25 +4,27 @@ import android.content.Context
 import androidx.preference.PreferenceManager
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import org.koitharu.kotatsu.parsers.model.MangaParserSource
+import org.koitharu.kotatsu.parsers.DirectParsersAccess
+import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
 
 class Migration16To17(context: Context) : Migration(16, 17) {
 
 	private val prefs = PreferenceManager.getDefaultSharedPreferences(context)
 
+	@OptIn(DirectParsersAccess::class)
 	override fun migrate(db: SupportSQLiteDatabase) {
 		db.execSQL("CREATE TABLE `sources` (`source` TEXT NOT NULL, `enabled` INTEGER NOT NULL, `sort_key` INTEGER NOT NULL, PRIMARY KEY(`source`))")
 		db.execSQL("CREATE INDEX `index_sources_sort_key` ON `sources` (`sort_key`)")
 		val hiddenSources = prefs.getStringSet("sources_hidden", null).orEmpty()
 		val order = prefs.getString("sources_order_2", null)?.split('|').orEmpty()
-		val sources = MangaParserSource.entries
-		for (source in sources) {
+		val sources = ParsersBundleImpl.sources
+		for ((index, source) in sources.withIndex()) {
 			val name = source.name
 			val isHidden = name in hiddenSources
 			var sortKey = order.indexOf(name)
 			if (sortKey == -1) {
 				if (isHidden) {
-					sortKey = order.size + source.ordinal
+					sortKey = order.size + index
 				} else {
 					continue
 				}

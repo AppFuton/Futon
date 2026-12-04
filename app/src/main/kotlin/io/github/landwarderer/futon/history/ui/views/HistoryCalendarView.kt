@@ -68,6 +68,7 @@ class HistoryCalendarView(
 	private var month = YearMonth.now()
 	private var selected = LocalDate.now()
 	private var isStatsEnabled = false
+	private var lastState: HistoryViewsState? = null
 
 	init {
 		val horizontal = dp(16)
@@ -86,6 +87,10 @@ class HistoryCalendarView(
 	}
 
 	override fun setState(state: HistoryViewsState) {
+		if (lastState == state) {
+			return
+		}
+		lastState = state
 		isStatsEnabled = state.isStatsEnabled
 		reads = state.days
 		firstMonth = reads.keys.minOrNull()?.let(YearMonth::from) ?: YearMonth.now()
@@ -141,7 +146,20 @@ class HistoryCalendarView(
 
 	private inner class CalendarAdapter : Adapter<Holder>() {
 
+		init {
+			setHasStableIds(true)
+		}
+
 		override fun getItemCount() = rows.size
+
+		override fun getItemId(position: Int): Long = when (val row = rows[position]) {
+			is Row.Header -> -1L
+			is Row.Summary -> -2L
+			is Row.Weekday -> -10L - row.day.value
+			is Row.Blank -> -100L - position
+			is Row.Day -> row.date.toEpochDay()
+			is Row.Session -> 0x4000_0000_0000_0000L xor (row.read.entry.manga.id * 31L + row.read.startedAt)
+		}
 
 		override fun getItemViewType(position: Int) = when (rows[position]) {
 			is Row.Header -> TYPE_HEADER

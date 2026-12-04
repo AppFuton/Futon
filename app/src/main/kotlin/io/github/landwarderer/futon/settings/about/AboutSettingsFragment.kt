@@ -33,7 +33,6 @@ class AboutSettingsFragment : BasePreferenceFragment(R.string.about) {
 		findPreference<Preference>(AppSettings.KEY_APP_VERSION)?.run {
 			title = getString(R.string.app_version, BuildConfig.VERSION_NAME)
 		}
-		findPreference<Preference>(AppSettings.KEY_LINK_TELEGRAM)?.isVisible = false
 	}
 
 	override fun onCreateView(
@@ -98,13 +97,6 @@ class AboutSettingsFragment : BasePreferenceFragment(R.string.about) {
 
 			AppSettings.KEY_LINK_MANUAL -> {
 				openLink(R.string.url_user_manual, preference.title)
-				true
-			}
-
-			AppSettings.KEY_LINK_TELEGRAM -> {
-				if (!openLink(R.string.url_telegram, null)) {
-					openLink(R.string.url_telegram_web, preference.title)
-				}
 				true
 			}
 

@@ -4,10 +4,12 @@ import io.github.landwarderer.futon.tracker.domain.model.MangaTracking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import org.koitharu.kotatsu.parsers.DirectParsersAccess
+import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
 import org.koitharu.kotatsu.parsers.model.Manga
-import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import java.time.Instant
 
+@OptIn(DirectParsersAccess::class)
 class ObserveUpdatesMapUseCaseTest {
 
 	@Test
@@ -48,7 +50,7 @@ class ObserveUpdatesMapUseCaseTest {
 			tags = emptySet(),
 			state = null,
 			authors = emptySet(),
-			source = MangaParserSource.entries.first(),
+			source = ParsersBundleImpl.sources.first(),
 		),
 		lastChapterId = 0L,
 		lastCheck = Instant.ofEpochMilli(checkedAt),

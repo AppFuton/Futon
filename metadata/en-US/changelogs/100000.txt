@@ -1,0 +1,9 @@
+Date: 2026-12-04
+
+Highlights
+- Zero-knowledge encrypted sync
+- 6 new novel sources & setup page
+- Dock styles & History views
+- Custom themes, E-Ink & JXL
+Maintenance
+- Updated parsers

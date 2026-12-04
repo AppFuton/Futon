@@ -530,7 +530,6 @@
     <string name="error_filter_states_genre_not_supported">Penapisan oleh kedua -dua genre dan negeri tidak disokong oleh sumber ini</string>
     <string name="genres_search_hint">Mula menaip nama genre</string>
     <string name="disable_battery_optimization_summary_downloads">Mungkin membantu mendapatkan muat turun bermula jika anda mempunyai masalah dengannya</string>
-    <string name="welcome_text">Sila pilih sumber kandungan mana yang anda ingin aktifkan. Ini juga boleh dikonfigurasikan kemudian dalam tetapan</string>
     <string name="sync_auth">Log masuk ke Akaun Menyegerakkan</string>
     <string name="restore">Pulihkan</string>
     <string name="backup_date_">Tarikh sandaran: %s</string>

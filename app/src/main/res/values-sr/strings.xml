@@ -517,7 +517,6 @@
     <string name="skip">Прескочи</string>
     <string name="color_correction_apply_text">Ова подешавања се могу применити глобално или само на тренутну мангу. Ако се примењују глобално, појединачна подешавања неће бити замењена.</string>
     <string name="grayscale">Сиви тон</string>
-    <string name="welcome_text">Изабери које изворе садржаја желиш да омогућиш. Ово можеш касније да промениш у подешавањима</string>
     <string name="restore">Поврати</string>
     <string name="backup_date_">Датум резервне копије: %s</string>
     <string name="sync_auth">Пријавите се за синхронизацију налога</string>
@@ -852,7 +851,7 @@
     <string name="discord_token_hint">Налепи свој Discord Токен овде</string>
     <string name="discord_rpc_summary">Прикажи свој статус читања на Дискорду</string>
     <string name="obtain">Добиј</string>
-    <string name="discord_rpc_description">Читање манге на Котатсу - апликацији за читање манги</string>
+    <string name="discord_rpc_description">Читање манге на Futon - апликацији за читање манги</string>
     <string name="reading_s">Читам %s</string>
     <string name="read_on_s">Читај на %s</string>
     <string name="rpc_skip_nsfw_summary">Не користи RPC за садржај за одрасле</string>

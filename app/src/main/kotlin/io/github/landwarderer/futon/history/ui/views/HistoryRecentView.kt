@@ -50,6 +50,7 @@ class HistoryRecentView(
 	private val rows = ArrayList<Row>()
 	private val captionColor = context.getThemeColor(materialR.attr.colorSurface, 0.94f)
 	private var isStatsEnabled = false
+	private var lastState: HistoryViewsState? = null
 
 	init {
 		val horizontal = dp(12)
@@ -70,6 +71,10 @@ class HistoryRecentView(
 
 	@SuppressLint("NotifyDataSetChanged")
 	override fun setState(state: HistoryViewsState) {
+		if (lastState == state) {
+			return
+		}
+		lastState = state
 		isStatsEnabled = state.isStatsEnabled
 		val ranked = state.ranked
 		rows.clear()
@@ -134,7 +139,18 @@ class HistoryRecentView(
 
 	private inner class RecentAdapter : Adapter<Holder>() {
 
+		init {
+			setHasStableIds(true)
+		}
+
 		override fun getItemCount() = rows.size
+
+		override fun getItemId(position: Int): Long = when (val row = rows[position]) {
+			is Row.Bento -> -1L
+			is Row.Header -> -2L
+			is Row.Medium -> row.entry.manga.id
+			is Row.Small -> row.entry.manga.id
+		}
 
 		override fun getItemViewType(position: Int) = when (rows[position]) {
 			is Row.Bento -> TYPE_BENTO

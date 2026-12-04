@@ -4,13 +4,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.koitharu.kotatsu.parsers.DirectParsersAccess
+import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
 import org.koitharu.kotatsu.parsers.model.ContentType
-import org.koitharu.kotatsu.parsers.model.MangaParserSource
 
+@OptIn(DirectParsersAccess::class)
 class ContentTypeConditionTest {
 
-	private val manhwaSource = MangaParserSource.entries.first { it.contentType == ContentType.MANHWA }
-	private val mangaSource = MangaParserSource.entries.first { it.contentType == ContentType.MANGA }
+	private val manhwaSource = ParsersBundleImpl.sources.first { it.contentType == ContentType.MANHWA }
+	private val mangaSource = ParsersBundleImpl.sources.first { it.contentType == ContentType.MANGA }
 
 	@Test
 	fun parserSourcesAreSelectedByDeclaredType() {

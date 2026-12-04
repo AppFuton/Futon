@@ -4,9 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.koitharu.kotatsu.parsers.DirectParsersAccess
+import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
 import org.koitharu.kotatsu.parsers.model.Manga
-import org.koitharu.kotatsu.parsers.model.MangaParserSource
+import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 
+@OptIn(DirectParsersAccess::class)
 class SourceReplacementMatchingTest {
 
 	@Test
@@ -50,9 +53,10 @@ class SourceReplacementMatchingTest {
 
 	@Test
 	fun plansRankByMatchesThenSimilarity() {
-		val few = plan(MangaParserSource.entries[0], matched = 2, similarity = 0.99f)
-		val manyLoose = plan(MangaParserSource.entries[1], matched = 5, similarity = 0.6f)
-		val manyClose = plan(MangaParserSource.entries[2], matched = 5, similarity = 0.9f)
+		val sources = ParsersBundleImpl.sources
+		val few = plan(sources[0], matched = 2, similarity = 0.99f)
+		val manyLoose = plan(sources[1], matched = 5, similarity = 0.6f)
+		val manyClose = plan(sources[2], matched = 5, similarity = 0.9f)
 		assertEquals(
 			listOf(manyClose, manyLoose, few),
 			listOf(few, manyLoose, manyClose).sortedWith(SourceReplacementMatching.planComparator),
@@ -81,7 +85,7 @@ class SourceReplacementMatchingTest {
 		assertFalse(defaults.copy(hideNoChapters = true).isDefaultFor("Title", AlternativeSourceScope.Preset(1)))
 	}
 
-	private fun plan(source: MangaParserSource, matched: Int, similarity: Float) = SourceReplacementPlan(
+	private fun plan(source: ParserMangaSource, matched: Int, similarity: Float) = SourceReplacementPlan(
 		source = source,
 		matches = (1L..matched.toLong()).associateWith { manga(it, "t$it") },
 		total = 25,
@@ -100,6 +104,6 @@ class SourceReplacementMatchingTest {
 		tags = emptySet(),
 		state = null,
 		authors = emptySet(),
-		source = MangaParserSource.entries.first(),
+		source = ParsersBundleImpl.sources.first(),
 	)
 }

@@ -8,6 +8,6 @@
 **Refactoring** or some **dev-faces improvements** might also be accepted. However, please stick to the following principles:
 
 + **Performance matters.** In the case of choosing between source code beauty and performance, performance should be a priority. 
-+ Please, **do not modify readme and other information files** (except for typos)(and if you are better at explaining it then thats also accepted)
++ Please, **do not modify readme and other information files** (except for typos)(and if you are better at explaining it then that's also accepted)
 + **Avoid adding new dependencies** unless required. APK size is important.
-+ **please explain your changes** atleast try to cause it just helps us work a lot faster than spending time figuring out what you did🥲.
++ **please explain your changes** at least try to cause it just helps us work a lot faster than spending time figuring out what you did🥲.

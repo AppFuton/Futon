@@ -16,6 +16,7 @@ enum class OnboardingPage(
 	@StringRes val feature2Res: Int? = null,
 	@StringRes val feature3Res: Int? = null,
 	val isWarningPage: Boolean = false,
+	val isSetupPage: Boolean = false,
 	@AttrRes val accentColorAttr: Int = appcompatR.attr.colorPrimary,
 ) {
 	WELCOME(
@@ -45,6 +46,14 @@ enum class OnboardingPage(
 		subtitleRes = R.string.onboarding_page3_subtitle,
 		isWarningPage = true,
 		accentColorAttr = appcompatR.attr.colorError,
+	),
+	SETUP(
+		heroIconRes = null,
+		badgeRes = R.string.onboarding_page_setup_badge,
+		titleRes = R.string.onboarding_page_setup_title,
+		subtitleRes = R.string.onboarding_page_setup_subtitle,
+		isSetupPage = true,
+		accentColorAttr = appcompatR.attr.colorPrimary,
 	),
 	GET_STARTED(
 		heroIconRes = null,

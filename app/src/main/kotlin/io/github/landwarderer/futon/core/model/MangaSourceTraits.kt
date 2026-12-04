@@ -6,8 +6,8 @@ import io.github.landwarderer.futon.core.util.ext.toLocaleOrNull
 import io.github.landwarderer.futon.mihon.extensions.runtime.getExternalExtensionLanguageDisplayName
 import io.github.landwarderer.futon.mihon.model.MihonMangaSource
 import org.koitharu.kotatsu.parsers.model.ContentType
-import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.parsers.model.MangaSource
+import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 import java.util.Locale
 import io.github.landwarderer.futon.mihon.parsers.model.ContentType as MihonContentType
 
@@ -19,7 +19,7 @@ private val MULTI_LANGUAGE_CODES = setOf("all", "other", "multi")
  */
 val MangaSource.languageCode: String?
 	get() = when (val source = unwrap()) {
-		is MangaParserSource -> source.locale
+		is ParserMangaSource -> source.locale
 		is MihonMangaSource -> source.language
 		else -> null
 	}?.trim()?.takeUnless { it.isEmpty() || it.lowercase(Locale.ROOT) in MULTI_LANGUAGE_CODES }
@@ -33,7 +33,7 @@ fun primaryLanguageOf(code: String): String = code.substringBefore('-').substrin
 /** The content type of a built-in parser or of a Mihon extension, mapped onto the parsers library type. */
 val MangaSource.contentTypeCompat: ContentType?
 	get() = when (val source = unwrap()) {
-		is MangaParserSource -> source.contentType
+		is ParserMangaSource -> source.contentType
 		is MihonMangaSource -> source.contentType.toContentType()
 		else -> null
 	}

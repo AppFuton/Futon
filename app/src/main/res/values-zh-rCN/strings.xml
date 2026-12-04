@@ -493,7 +493,6 @@
     <string name="no_manga_sources_found">未搜索到可用图源</string>
     <string name="no_manga_sources_catalog_text">此页面暂无可用图源，或可能已添加所有可用图源。
 \n敬请期待后续更新</string>
-    <string name="welcome_text">请选择需要启用的图源，可之后在设置中更改</string>
     <string name="sync_auth">网络同步</string>
     <string name="downloads_settings_info">若出现服务器阻塞的情况，可在图源设置中为每个图源单独启用限速下载功能</string>
     <string name="skip">跳过</string>

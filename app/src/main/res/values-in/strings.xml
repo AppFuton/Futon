@@ -491,7 +491,6 @@
     <string name="error_filter_locale_genre_not_supported">Filter bedasarkan genre dan lokal tidak didukung oleh sumber ini</string>
     <string name="content_type_comics">Komik</string>
     <string name="catalog">Katalog</string>
-    <string name="welcome_text">Silakan pilih sumber konten yang akan diaktifkan. Bisa dilakukan nanti di pengaturan</string>
     <string name="genres_exclude">Kecualikan genre</string>
     <string name="reader_optimize">Kurangi konsumsi memori (beta)</string>
     <string name="apply">Terapkan</string>

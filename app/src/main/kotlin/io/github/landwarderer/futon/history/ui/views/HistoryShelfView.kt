@@ -36,6 +36,7 @@ class HistoryShelfView(
 	private val binder = SpineBinder(analyzer, scope)
 	private val shelfAdapter = ShelfAdapter()
 	private var entries: List<HistoryEntry> = emptyList()
+	private var lastState: HistoryViewsState? = null
 	private var maxChapters = 1
 	private var pulledOut: Long? = null
 
@@ -58,6 +59,10 @@ class HistoryShelfView(
 	}
 
 	override fun setState(state: HistoryViewsState) {
+		if (lastState == state) {
+			return
+		}
+		lastState = state
 		val entries = state.entries
 		this.entries = entries
 		maxChapters = entries.maxOfOrNull { it.chaptersCount }?.coerceAtLeast(1) ?: 1
@@ -94,10 +99,16 @@ class HistoryShelfView(
 
 	private inner class ShelfAdapter : RecyclerView.Adapter<SpineHolder>() {
 
+		init {
+			setHasStableIds(true)
+		}
+
 		@SuppressLint("NotifyDataSetChanged")
 		fun refresh() = notifyDataSetChanged()
 
 		override fun getItemCount() = entries.size
+
+		override fun getItemId(position: Int) = entries[position].manga.id
 
 		override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = SpineHolder(SpineView(parent.context))
 

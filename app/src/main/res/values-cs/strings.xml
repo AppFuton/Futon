@@ -513,7 +513,6 @@
     <string name="this_manga">Tato manga</string>
     <string name="error_filter_locale_genre_not_supported">Filtrování podle žánrů nebo lokalizace tento zdroj nepodporuje</string>
     <string name="error_filter_states_genre_not_supported">Filtrování podle žánrů nebo stavů tento zdroj nepodporuje</string>
-    <string name="welcome_text">Vyberte, které zdroje obsahu chcete povolit. To lze také později změnit v nastavení</string>
     <string name="genres_search_hint">Začněte psát název žánru</string>
     <string name="sync_auth">Přihlášení k synchronizačnímu účtu</string>
     <string name="restore">Obnovit</string>

@@ -9,27 +9,33 @@ The project uses GitHub Actions for continuous integration and automated release
 ### 1. Release Workflow (release.yml)
 Automatically builds and publishes signed release APKs to GitHub Releases.
 
-**Trigger:** Push a git tag with format `v*` (e.g., `v9.4.2`)
+**Trigger:** Push a git tag with format `v*` (e.g., `v10.0`)
 ```bash
-git tag v9.4.2
-git push origin v9.4.2
+git tag v10.0
+git push origin v10.0
 ```
+
+**Version Check:** `check_version` verifies that the tag matches both `AndroidManifest.xml` and `app/build.gradle` fallback defaults (`MAJOR * 10000 + MINOR * 100 + PATCH`).
 
 **Output:** Signed release APK published to GitHub Releases
 
 ### 2. Nightly Workflow (nightly.yml)
-Builds and publishes nightly APKs on a weekly schedule.
+Builds and publishes nightly APKs on manual dispatch (the weekly Sunday cron schedule is currently commented out).
 
-**Trigger:** Every Sunday at 2:00 UTC (or manual trigger via `workflow_dispatch`)
+**Trigger:** Manual trigger via `workflow_dispatch`
 **Smart Skip:** Automatically skips the build if there are no new commits since the last nightly release
 
-**Output:** Pre-release APK tagged as `N{YYYYMMDD}` (e.g., `N20251208`)
+**Output:** Pre-release APK tagged as `nightly-{YYYYMMDD}-{short_sha}` (e.g., `nightly-20261203-dfc2058`)
 
 ### 3. Debug Workflow (debug.yml)
-Builds debug APK on pull requests for validation.
+Builds debug APK on pull requests or manual dispatch for validation.
 
-**Trigger:** On every pull request to `main` or `devel` branches
-**Output:** Debug APK available as workflow artifact (7-day retention)
+**Trigger:** Pull requests to `main` or `devel`, or `workflow_dispatch`
+**Output:** Debug APK artifact (7-day retention) with a PR comment link on same-repo PRs
+
+### 4. Auxiliary Workflows
+- `discord_notifications.yml`: Posts release and issue updates to Discord.
+- `issue_moderator.yml`: Handles automated issue checks.
 
 ## Required GitHub Secrets
 
@@ -105,7 +111,7 @@ export KEY_PASSWORD=key-password
 ```bash
 ./gradlew assembleNightly
 # Output: app/build/outputs/apk/nightly/app-nightly.apk
-# Version: N{YYYYMMDD} (auto-generated from current date)
+# Tag: nightly-{YYYYMMDD}-{short_sha}
 ```
 
 ## Monitoring Builds
@@ -117,7 +123,7 @@ export KEY_PASSWORD=key-password
 ## Troubleshooting
 
 ### Build fails with "SDK location not found"
-Ensure Android SDK is properly set up. The workflows use `android-actions/setup-android@v3` which handles this automatically.
+Ensure Android SDK is properly set up. The workflows use `android-actions/setup-android@v4` which handles this automatically.
 
 ### Signing fails with "keystore corrupted or password incorrect"
 - Verify the base64 encoding of the keystore is correct

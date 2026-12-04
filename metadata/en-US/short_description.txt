@@ -1,1 +1,1 @@
-Manga reader with online catalogues ( kotatsu fork )
+Manga and light novel reader with online catalogs (Kotatsu fork)

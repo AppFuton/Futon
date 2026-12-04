@@ -606,7 +606,6 @@
     <string name="webtoon_gaps_summary">Hiển thị khoảng cách dọc giữa các trang trong chế độ webtoon</string>
     <string name="authorization_optional">Xác thực (tuỳ chọn)</string>
     <string name="download_option_next_unread_n_chapters">Từ chưa đọc đến %s</string>
-    <string name="welcome_text">Vui lòng chọn nguồn mà bạn muốn bật. Có thể thay đổi lại sau trong cài đặt</string>
     <string name="default_page_save_dir">Địa chỉ lưu trang mặc định</string>
     <string name="delete_read_chapters_summary">Xoá các chương mà bạn đã đọc khỏi bộ nhớ trong để giải phóng bộ nhớ</string>
     <string name="long_ago_read">Đã đọc từ rất lâu trước</string>

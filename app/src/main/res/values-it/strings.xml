@@ -397,7 +397,6 @@
     <string name="find_similar">Trova simili</string>
     <string name="data_not_restored_text">Assicurati di aver selezionato il file di backup corretto</string>
     <string name="catalog">Catalogo</string>
-    <string name="welcome_text">Selezionare le fonti di contenuti da abilitare. Si può configurare anche successivamente nelle impostazioni</string>
     <string name="unknown">Sconosciuto</string>
     <string name="in_progress">In progresso</string>
     <string name="download_option_manual_selection">Selezione manuale capitoli</string>

@@ -532,7 +532,6 @@
     <string name="tap_action">Басқандағы әрекет</string>
     <string name="long_tap_action">Басып тұрғандағы әрекет</string>
     <string name="none">Түк</string>
-    <string name="welcome_text">Қандай дереккөз қосқыңыз келетінін таңдаңыз. Кейін баптап алуға болады</string>
     <string name="next_page">Келесі бет</string>
     <string name="reader_actions">Оқымадағы әрекет</string>
     <string name="sync_auth">Синхрондау тіркелгісіне кіру</string>

@@ -35,10 +35,11 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koitharu.kotatsu.parsers.DirectParsersAccess
+import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
 import org.koitharu.kotatsu.parsers.model.ContentRating
 import org.koitharu.kotatsu.parsers.model.MangaChapter
 import org.koitharu.kotatsu.parsers.model.MangaPage
-import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.IOException
@@ -95,9 +96,11 @@ class CrossChapterPrefetchReaderTest {
                     scanlator = null, branch = null, source = TestMangaSource,
                 )
             }
+            @OptIn(DirectParsersAccess::class)
+            val mangadexSource = checkNotNull(ParsersBundleImpl.findSource("MANGADEX"))
             fun pages(chapter: Long) = (1..15).map { number ->
                 // MangaDex uses the default direct page URL resolver; all traffic stays on loopback.
-                MangaPage(chapter * 100 + number, "${server.url}/$chapter/$number", null, MangaParserSource.MANGADEX)
+                MangaPage(chapter * 100 + number, "${server.url}/$chapter/$number", null, mangadexSource)
             }
             val nextPages = CompletableDeferred<Result<List<MangaPage>>>()
             cache.putPages(TestMangaSource, chapters[0].url, SafeDeferred(CompletableDeferred(Result.success(pages(29)))))

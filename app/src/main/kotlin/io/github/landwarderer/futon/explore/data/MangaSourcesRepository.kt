@@ -42,14 +42,14 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
+import org.koitharu.kotatsu.parsers.ParsersBundle
 import org.koitharu.kotatsu.parsers.model.ContentType
-import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.parsers.model.MangaSource
+import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 import org.koitharu.kotatsu.parsers.network.CloudFlareHelper
 import org.koitharu.kotatsu.parsers.util.mapNotNullToSet
 import org.koitharu.kotatsu.parsers.util.mapToSet
 import java.util.Collections
-import java.util.EnumSet
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -60,6 +60,7 @@ class MangaSourcesRepository @Inject constructor(
     private val db: MangaDatabase,
     private val settings: AppSettings,
     private val mihonExtensionManager: MihonExtensionManager,
+    private val parsersBundle: ParsersBundle,
 ) {
 
 	private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -76,11 +77,10 @@ class MangaSourcesRepository @Inject constructor(
 			.launchIn(repositoryScope)
 	}
 
-	val allMangaSources: Set<MangaParserSource> = Collections.unmodifiableSet(
-		EnumSet.noneOf<MangaParserSource>(MangaParserSource::class.java).also {
-            MangaParserSource.entries.filterNotTo(it, MangaParserSource::isBroken)
-        }
-	)
+	val allMangaSources: Set<ParserMangaSource>
+		get() = Collections.unmodifiableSet(
+			parsersBundle.sources.filterNotTo(LinkedHashSet()) { it.isBroken },
+		)
 
 	suspend fun getEnabledSources(): List<MangaSource> {
 		assimilateNewSources()
@@ -160,7 +160,7 @@ class MangaSourcesRepository @Inject constructor(
 		if (locale != null) {
 			sources.retainAll { 
 				when (it) {
-					is MangaParserSource -> it.locale == locale
+					is ParserMangaSource -> it.locale == locale
 					is NovelParserSource -> it.locale == locale
 					is io.github.landwarderer.futon.mihon.parsers.model.ContentSource -> it.locale == locale
 					else -> true
@@ -168,12 +168,12 @@ class MangaSourcesRepository @Inject constructor(
 			}
 		}
 		if (excludeBroken) {
-			sources.removeAll { (it as? MangaParserSource)?.isBroken == true }
+			sources.removeAll { (it as? ParserMangaSource)?.isBroken == true }
 		}
 		if (types.isNotEmpty()) {
 			sources.retainAll { 
 				when (it) {
-					is MangaParserSource -> it.contentType in types
+					is ParserMangaSource -> it.contentType in types
 					is NovelParserSource -> it.contentType in types
 					is io.github.landwarderer.futon.mihon.model.MihonMangaSource -> {
 						val mihonType = it.contentType
@@ -479,9 +479,9 @@ class MangaSourcesRepository @Inject constructor(
 	private suspend fun getNewSources(): MutableSet<out MangaSource> {
 		val entities = dao.findAll()
 		val result = HashSet<MangaSource>()
-        result.addAll(MangaParserSource.entries)
-        result.addAll(io.github.landwarderer.futon.novel.data.source.NovelParserSource.entries)
-        result.addAll(mihonExtensionManager.getMihonMangaSources())
+		result.addAll(parsersBundle.sources)
+		result.addAll(io.github.landwarderer.futon.novel.data.source.NovelParserSource.entries)
+		result.addAll(mihonExtensionManager.getMihonMangaSources())
 		for (e in entities) {
 			result.remove(e.toMangaSource() ?: continue)
 		}
@@ -564,7 +564,7 @@ class MangaSourcesRepository @Inject constructor(
 			if (source.isBroken) {
 				continue
 			}
-			if (source is MangaParserSource || source is MihonMangaSource || source is NovelParserSource) {
+			if (source is ParserMangaSource || source is MihonMangaSource || source is NovelParserSource) {
 				result.add(
 					MangaSourceInfo(
 						mangaSource = source,
@@ -597,7 +597,7 @@ class MangaSourcesRepository @Inject constructor(
 			return mihonExtensionManager.getMihonMangaSourceByName(source)
 				?: io.github.landwarderer.futon.core.model.MangaSource(source, title)
 		}
-		val parserSource = MangaParserSource.entries.find { it.name == source }
+		val parserSource = parsersBundle.findSource(source)
 		if (parserSource != null) return parserSource
 		return io.github.landwarderer.futon.novel.data.source.NovelParserSource.fromName(source)
 	}
@@ -607,7 +607,7 @@ class MangaSourcesRepository @Inject constructor(
 			return mihonExtensionManager.getMihonMangaSourceByName(this)
 				?: io.github.landwarderer.futon.core.model.MangaSource(this)
 		}
-		val parserSource = MangaParserSource.entries.find { it.name == this }
+		val parserSource = parsersBundle.findSource(this)
 		if (parserSource != null) return parserSource
 		return io.github.landwarderer.futon.novel.data.source.NovelParserSource.fromName(this)
 	}

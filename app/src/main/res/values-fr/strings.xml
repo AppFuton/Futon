@@ -507,7 +507,6 @@
     <string name="suggest_new_sources_summary">Prompt pour permettre des sources nouvellement ajoutées après la mise à jour de l\'application</string>
     <string name="content_type_other">Autre</string>
     <string name="state_upcoming">À venir</string>
-    <string name="welcome_text">Veuillez choisir les sources que vous souhaitez activer. Cela peut aussi être configuré plus tard dans les paramètres</string>
     <string name="sync_auth">Connectez-vous pour synchroniser le compte</string>
     <string name="skip">Passer</string>
     <string name="restore">Restaurer</string>

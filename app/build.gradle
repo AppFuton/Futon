@@ -29,8 +29,8 @@ android {
 		applicationId 'io.github.landwarderer.futon'
 		minSdk = 23
 		targetSdk = 36
-		versionCode project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : 90900
-        versionName project.hasProperty('versionName') ? project.property('versionName') : '9.9'
+		versionCode project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : 100000
+        versionName project.hasProperty('versionName') ? project.property('versionName') : '10.0'
         generatedDensities = []
 		testInstrumentationRunner 'io.github.landwarderer.futon.HiltTestRunner'
 		ksp {

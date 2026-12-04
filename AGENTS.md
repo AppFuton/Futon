@@ -5,7 +5,7 @@
 **Language:** Kotlin  
 **Build System:** Gradle with Kotlin DSL  
 **Minimum SDK:** 23 (Android 6.0+)  
-**Target SDK:** 36
+**Compile / Target SDK:** 36
 
 ---
 
@@ -108,7 +108,7 @@ import androidx.appcompat.R as appcompatR
 
 ### Formatting & Indentation
 
-- **Indentation:** Tabs (converted to 4 spaces per `.editorconfig`)
+- **Indentation:** 4 spaces (per `.editorconfig`)
 - **Line length:** Max 120 characters (soft limit)
 - **Trailing commas:** Use in multiline parameter lists and collections
 - **Expression bodies:** Prefer for single-expression functions
@@ -404,15 +404,24 @@ app/src/main/kotlin/io/github/landwarderer/futon/
 
 ### Main Features
 - `tracker/` — Manga tracking
-- `reader/` — Manga reader
+- `reader/` — Manga and PDF readers
+- `novel/` — Light novel sources and reader
+- `onboarding/` — 5-page first-run onboarding and setup
+- `mihon/` — Tachiyomi / Mihon extension loading and repositories
+- `alternatives/` — Cross-source search and source migration
+- `backups/` — Local backup, restore, and optional Telegram uploader (requires `tg_backup_bot_token`)
+- `sync/` — Zero-knowledge encrypted sync (`syncserver-rs`)
 - `favourites/` — Favorites management
-- `history/` — Reading history
+- `history/` — Reading history (Recent, Calendar, Shelf, Wheel, List)
 - `search/` — Search functionality
 - `download/` — Download manager
 - `local/` — Local manga storage
 - `bookmarks/` — Bookmarks
 - `scrobbling/` — External service integration
+- `stats/` — Reading statistics
+- `suggestions/` — On-device recommendations
 - `settings/` — App configuration
+- `widget/` — Home screen widgets
 
 ---
 
@@ -528,8 +537,8 @@ context.assets.open("futon_test.bak").use { input ->
 **From CONTRIBUTING.md:**
 1. **Assign issues** to yourself before working on them
 2. **Open discussion** for new features before implementation
-3. **Translations** go through [Weblate](https://hosted.weblate.org/engage/kotatsu/)
-4. **Manga sources** go in [futon-parsers](https://github.com/AppFuton/futon-parsers)
+3. **Translations** go through [Weblate](https://hosted.weblate.org/engage/futon/)
+4. **Manga sources** go in [kotatsu-parsers-redo](https://github.com/Kotatsu-Redo/kotatsu-parsers-redo)
 5. **Do not modify** README or info files (except typos)
 6. **Avoid new dependencies** unless required
 
@@ -595,7 +604,7 @@ class MyWorker @AssistedInject constructor(
 ## Resources
 
 - **Discord:** https://discord.gg/9sqBHXhwzz
-- **Parsers Repo:** https://github.com/AppFuton/futon-parsers
+- **Parsers Repo:** https://github.com/Kotatsu-Redo/kotatsu-parsers-redo
 - **Original Kotatsu:** https://github.com/KotatsuApp/Kotatsu
 - **CI/CD Setup:** See [CI.md](./CI.md)
 - **Contributing:** See [CONTRIBUTING.md](./CONTRIBUTING.md)

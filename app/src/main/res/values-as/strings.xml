@@ -534,7 +534,6 @@
     <string name="error_filter_states_genre_not_supported">এই উৎসৰ দ্বাৰা ধৰণ আৰু অৱস্থা উভয়ৰ দ্বাৰা ফিল্টাৰিং সমৰ্থিত নহয়</string>
     <string name="genres_search_hint">ধৰণৰ নাম টাইপ কৰা আৰম্ভ কৰক</string>
     <string name="disable_battery_optimization_summary_downloads">যদি আপোনাৰ ইয়াৰ সৈতে কোনো সমস্যা থাকে তেন্তে ডাউনলোড আৰম্ভ কৰাত সহায় কৰিব পাৰে</string>
-    <string name="welcome_text">অনুগ্ৰহ কৰি আপুনি কোনবোৰ বিষয়বস্তু উৎস সক্ষম কৰিব বিচাৰে বাছনি কৰক। পাছত ছেটিংছতো ইয়াক কনফিগাৰ কৰিব পাৰি</string>
     <string name="sync_auth">একাউণ্ট সমলয় কৰিবলৈ লগইন কৰক</string>
     <string name="restore">পুনৰুদ্ধাৰ কৰক</string>
     <string name="backup_date_">বেকআপ তাৰিখ: %s</string>

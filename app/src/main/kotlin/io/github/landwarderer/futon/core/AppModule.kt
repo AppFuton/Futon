@@ -66,7 +66,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import okhttp3.OkHttpClient
+import org.koitharu.kotatsu.parsers.DirectParsersAccess
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
+import org.koitharu.kotatsu.parsers.ParsersBundle
+import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
 import javax.inject.Provider
 import javax.inject.Singleton
 
@@ -81,6 +84,13 @@ interface AppModule {
 	fun bindImageGetter(coilImageGetter: CoilImageGetter): Html.ImageGetter
 
 	companion object {
+
+		@Provides
+		@Singleton
+		@OptIn(DirectParsersAccess::class)
+		fun provideParsersBundle(): ParsersBundle = ParsersBundleImpl.also {
+			io.github.landwarderer.futon.core.model.setActiveParsersBundle(it)
+		}
 
 		@Provides
 		@LocalizedAppContext

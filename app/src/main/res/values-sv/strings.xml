@@ -490,7 +490,6 @@
     <string name="genres_search_hint">Börja skriva in namnet på genren</string>
     <string name="color_correction_apply_text">De här inställningarna kan verkställas globalt eller endast för den aktuella mangan. Om du väljer globalt kommer individuella inställningar inte att överskuggas.</string>
     <string name="apply">Verkställ</string>
-    <string name="welcome_text">Var god välj vilka innehållskällor du vill aktivera. Detta kan även konfigureras i inställningarna vid ett senare tillfälle</string>
     <string name="disable_battery_optimization_summary_downloads">Kan hjälpa till att få nedladdningen att sätta igång om du har problem med det</string>
     <string name="suggestions_enable_prompt">Vill du få personliga mangarekommendationer?</string>
     <string name="suggestion_manga">Förslag: %s</string>

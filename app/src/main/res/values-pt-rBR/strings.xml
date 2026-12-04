@@ -507,7 +507,6 @@
     <string name="content_type_other">Outros</string>
     <string name="error_filter_states_genre_not_supported">A filtragem por gênero e situação não é suportado por esta fonte</string>
     <string name="error_filter_locale_genre_not_supported">A filtragem por gênero e localidade não é suportada por esta fonte</string>
-    <string name="welcome_text">Por favor, selecione quais fontes de conteúdo você gostaria de habilitar. Isso também pode ser configurado posteriormente nas configurações</string>
     <string name="apply">Aplicar</string>
     <string name="restore">Restaurar</string>
     <string name="genres_search_hint">Comece a digitar o nome do gênero</string>

@@ -518,7 +518,6 @@
     <string name="this_manga">هذه المانجا</string>
     <string name="color_correction_apply_text">يمكن تطبيق هذه الإعدادات عالمياً أو على المانجا الحالية فقط. إذا تم تطبيقه عالمياً، فلن يتم تجاوز الإعدادات الفردية.</string>
     <string name="apply">طَبِق</string>
-    <string name="welcome_text">الرجاء تحديد مصادر المحتوى التي ترغب في تمكينها. يمكن أيضًا تكوين هذا لاحقًا في الإعدادات</string>
     <string name="volume_unknown">مجلد مجهول</string>
     <string name="content_rating">تقييم المحتوى</string>
     <string name="last_read">آخر ما تم قراءته</string>

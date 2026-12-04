@@ -10,6 +10,7 @@ import androidx.annotation.VisibleForTesting
 import com.google.common.io.ByteStreams
 import io.github.landwarderer.futon.backups.data.BackupRepository
 import io.github.landwarderer.futon.core.db.MangaDatabase
+import io.github.landwarderer.futon.core.model.getActiveParsersBundle
 import io.github.landwarderer.futon.core.prefs.AppSettings
 import io.github.landwarderer.futon.explore.data.MangaSourcesRepository
 import io.github.landwarderer.futon.filter.data.SavedFiltersRepository
@@ -55,6 +56,7 @@ class AppBackupAgent : BackupAgent() {
 					db = MangaDatabase(context = applicationContext),
 					settings = AppSettings(applicationContext),
 					mihonExtensionManager = mihonExtensionManager.get(),
+					parsersBundle = getActiveParsersBundle(),
 				),
 				savedFiltersRepository = SavedFiltersRepository(
 					context = applicationContext,
@@ -89,6 +91,7 @@ class AppBackupAgent : BackupAgent() {
 						db = MangaDatabase(context = applicationContext),
 						settings = AppSettings(applicationContext),
 						mihonExtensionManager = mihonExtensionManager.get(),
+						parsersBundle = getActiveParsersBundle(),
 					),
 					savedFiltersRepository = SavedFiltersRepository(
 						context = applicationContext,

@@ -1,20 +1,21 @@
-Futon is a free and open source manga reader for Android.
+Futon is a free and open source manga and light novel reader for Android.
 
 Note: Futon is an unofficial fork of Kotatsu
 
 <strong>Main Features:</strong>
 
 
-- Online manga catalogs (with 1100+ manga sources)
-- Support for Tachiyomi keiyoushi extensions
-- Search manga by name, genres, and more filters
-- Favorites organized by user-defined categories
-- Reading history, bookmarks, and incognito mode support
-- Download manga and read it offline. Third-party CBZ archives are also supported
-- Clean and convenient Material You UI, optimized for phones, tablets, and desktop
-- Standard and Webtoon-optimized customizable reader, gesture support on reading interface
-- Notifications about new chapters with updates feed, manga recommendations (with filters)
+- Online manga catalogs (with 1,300+ manga sources) and 13 built-in light novel sources
+- Dual reading modes for manga and light novels
+- Support for third-party Tachiyomi and Mihon extension repositories
+- Search manga and novels by name, genres, and more filters
+- Favorites organized by user-defined categories, plus pinned favorites and source presets
+- Reading history views (Recent, Calendar, Shelf, Wheel, List), bookmarks, and incognito mode
+- Offline downloads for manga and novels, plus local CBZ archives, EPUB books, and PDF files
+- Material You UI for phones, tablets, and desktop, with custom themes and navigation bar styles
+- Standard, Webtoon, and double-page manga reader with E-Ink flash, plus dedicated light novel and PDF readers
+- Notifications about new chapters with updates feed, Updates Map, and recommendations
 - Integration with manga tracking services: Shikimori, AniList, MyAnimeList, Kitsu
 - Password / fingerprint-protected access to the app
-- Automatically sync app data with other devices on the same account
-- Support for older devices running Android 6+
+- Zero-knowledge encrypted sync across devices (with self-hosting support)
+- Support for older devices running Android 6.0+

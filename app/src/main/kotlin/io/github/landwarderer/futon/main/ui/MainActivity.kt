@@ -115,7 +115,6 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		}
 	}
 	private val onboardingLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-		viewModel.onOnboardingFinished()
 		checkAndShowModeSwitcherSpotlight()
 	}
 	private var modeSwitcherSpotlight: ModeSwitcherSpotlightOverlay? = null
@@ -202,7 +201,6 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				viewModel.onShowOnboarding.observeEvent(this@MainActivity) {
 					onboardingLauncher.launch(Intent(this@MainActivity, OnboardingActivity::class.java))
 				}
-				viewModel.onFirstStart.observeEvent(this@MainActivity) { router.showWelcomeSheet() }
 				checkAndShowModeSwitcherSpotlight()
 				viewModel.isBottomNavPinned.observe(this@MainActivity, ::setNavbarPinned)
 				searchSuggestionViewModel.isIncognitoModeEnabled.observe(this@MainActivity, this@MainActivity::onIncognitoModeChanged)

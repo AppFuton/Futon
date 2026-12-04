@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 The format is based on "Keep a Changelog" and follows semantic versioning where possible.
 
+## 10.0
+Date: 2026-12-04
+
+### Highlights
+* Zero-knowledge encrypted sync
+* 6 new novel sources & setup page
+* Dock styles & History views
+* Custom themes, E-Ink & JXL
+
+### Maintenance
+- Updated parsers and dependencies
+
 ## 9.9
 Date: 2026-10-21
 

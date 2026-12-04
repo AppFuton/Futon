@@ -2,7 +2,7 @@ package io.github.landwarderer.futon.core.db
 
 import dagger.Reusable
 import io.github.landwarderer.futon.mihon.MihonExtensionManager
-import org.koitharu.kotatsu.parsers.model.MangaParserSource
+import org.koitharu.kotatsu.parsers.ParsersBundle
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import javax.inject.Inject
 
@@ -21,6 +21,7 @@ import javax.inject.Inject
 class SourceSearchFilter @Inject constructor(
 	private val db: MangaDatabase,
 	private val mihonExtensionManager: MihonExtensionManager,
+	private val parsersBundle: ParsersBundle,
 ) {
 
 	/** The screen filter for [text], with the sources it names resolved. */
@@ -34,8 +35,9 @@ class SourceSearchFilter @Inject constructor(
 		if (query.trim().length < MIN_QUERY_LENGTH) {
 			return emptyList()
 		}
-		val candidates = ArrayList<SourceCandidate>(MangaParserSource.entries.size + 64)
-		MangaParserSource.entries.mapTo(candidates) { SourceCandidate(it.name, it.title) }
+		val parserSources = parsersBundle.sources
+		val candidates = ArrayList<SourceCandidate>(parserSources.size + 64)
+		parserSources.mapTo(candidates) { SourceCandidate(it.name, it.title) }
 		mihonExtensionManager.getMihonMangaSources().mapTo(candidates) { SourceCandidate(it.name, it.displayName) }
 		runCatchingCancellable {
 			db.getSourcesDao().findAll()

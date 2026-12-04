@@ -484,7 +484,6 @@
     <string name="periodic_backups_enable">Ativar backups periódicos</string>
     <string name="content_type_comics">Quadrinhos</string>
     <string name="catalog">Catálogo</string>
-    <string name="welcome_text">Por favor, selecione quais fontes de conteúdo gostaria de ativar. Isso também pode ser configurado posteriormente nas configurações</string>
     <string name="frequency_every_2_days">A cada 2 dias</string>
     <string name="reader_optimize">Reduzir o consumo de memória (beta)</string>
     <string name="apply">Aplicar</string>

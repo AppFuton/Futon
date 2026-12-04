@@ -44,6 +44,10 @@
 		<item quantity="one">%1$d source</item>
 		<item quantity="other">%1$d sources</item>
 	</plurals>
+	<plurals name="onboarding_sources_enabled">
+		<item quantity="one">%1$d source enabled</item>
+		<item quantity="other">%1$d sources enabled</item>
+	</plurals>
 	<plurals name="search_results_count">
 		<item quantity="one">%1$d result</item>
 		<item quantity="other">%1$d results</item>

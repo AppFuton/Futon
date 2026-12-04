@@ -77,7 +77,6 @@ import io.github.landwarderer.futon.list.ui.config.ListConfigSection
 import io.github.landwarderer.futon.local.ui.ImportDialogFragment
 import io.github.landwarderer.futon.local.ui.info.LocalInfoDialog
 import io.github.landwarderer.futon.main.ui.MainActivity
-import io.github.landwarderer.futon.main.ui.welcome.WelcomeSheet
 import io.github.landwarderer.futon.onboarding.ui.OnboardingActivity
 import io.github.landwarderer.futon.reader.ui.colorfilter.ColorFilterConfigActivity
 import io.github.landwarderer.futon.reader.ui.config.ReaderConfigSheet
@@ -526,10 +525,6 @@ class AppRouter private constructor(
         }.showDistinct()
     }
 
-    fun showWelcomeSheet() {
-        WelcomeSheet().showDistinct()
-    }
-
     fun showChapterPagesSheet() {
         ChaptersPagesSheet().showDistinct()
     }
@@ -609,19 +604,6 @@ class AppRouter private constructor(
     fun isChapterPagesSheetShown(): Boolean {
         val sheet = getFragmentManager()?.findFragmentByTag(fragmentTag<ChaptersPagesSheet>()) as? ChaptersPagesSheet
         return sheet?.dialog?.isShowing == true
-    }
-
-    fun closeWelcomeSheet(): Boolean {
-        val tag = fragmentTag<WelcomeSheet>()
-        val sheet = fragment?.findFragmentByTagRecursive(tag)
-            ?: activity?.supportFragmentManager?.findFragmentByTag(tag)
-            ?: return false
-        return if (sheet is WelcomeSheet) {
-            sheet.dismissAllowingStateLoss()
-            true
-        } else {
-            false
-        }
     }
 
     /** Private utils **/

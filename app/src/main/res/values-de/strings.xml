@@ -494,7 +494,6 @@
     <string name="content_type_comics">Comics</string>
     <string name="source_summary_pattern">%1$s, %2$s</string>
     <string name="no_manga_sources_found">Keine verfügbaren Manga-Quellen für deinen Suchbegriff gefunden</string>
-    <string name="welcome_text">Bitte wähle aus, welche Inhalte-Quellen du aktivieren möchtest. Dies kannst du auch später in den Einstellungen konfigurieren</string>
     <string name="sync_auth">Melde dich beim Sync - Account an</string>
     <string name="downloads_settings_info">Du kannst die Download-Verlangsamung für jede Manga-Quelle einzeln in den Quelleneinstellungen aktivieren, wenn du Probleme mit der serverseitigen Blockierung hast</string>
     <string name="skip">Überspringen</string>

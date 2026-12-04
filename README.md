@@ -10,23 +10,23 @@
 
 <div align="left">
 
-* Online [manga catalogues](https://github.com/Kotatsu-Redo/kotatsu-parsers-redo) (with 1200+ manga sources)
-* Online light novel catalogues (LNCrawler, Ranobes, Lnori, FreeWebNovel, ScribbleHub, Wuxiaworld, RoyalRoad)
-* Dual reading mode with instant switching between Manga and Light Novel modes
-* Support for [Tachiyomi keiyoushi](https://github.com/keiyoushi/extensions) extensions
+* Online [manga catalogues](https://github.com/Kotatsu-Redo/kotatsu-parsers-redo) (with 1,300+ manga sources)
+* 13 built-in online light novel sources
+* Dual reading mode with switching between Manga and Light Novel modes
+* Support for third-party Tachiyomi and Mihon extension repositories
 * Search manga and novels by name, genres and more filters
-* Favorites organized by user-defined categories
-* Reading history, bookmarks and incognito mode support
-* Download manga and novels and read them offline. Third-party CBZ archives, EPUB books, and local PDF files are also supported
-* Standard and Webtoon-optimized customizable manga reader, gesture support on reading interface
+* Favorites organized by user-defined categories, plus pinned favorites and quick filters
+* Reading history (Recent, Calendar, Shelf, Wheel, List), bookmarks, and incognito mode
+* Download manga and novels for offline reading; CBZ archives, EPUB books, and local PDF files are supported
+* Standard, Webtoon, and double-page manga reader with gesture controls, E-Ink page-change flash, and JPEG XL / AVIF support
 * Dedicated light novel reader with custom typography, font styling, and reading themes (Light, Sepia, Dark, AMOLED)
 * Dedicated vertical PDF reader with memory-aware caching and smooth page controls
-* Clean and convenient Material You UI, optimized for phones, tablets and desktop
-* Standard and Webtoon-optimized customizable reader, gesture support on reading interface
-* Notifications about new chapters with updates feed, manga recommendations (with filters)
+* Material You UI with layouts for phones, tablets, and desktop, custom theme import, and configurable navigation bar dock styles
+* Source presets and cross-source title migration preserving reading history and statistics
+* Notifications about new chapters with updates feed, Updates Map, and recommendations (with filters)
 * Integration with manga tracking services: Shikimori, AniList, MyAnimeList, Kitsu
 * Password / fingerprint-protected access to the app
-* Automatically sync app data with other devices on the same account
+* Zero-knowledge encrypted sync across devices (Argon2id + AES-256-GCM) with self-hosting support, plus local backups
 * Support for older devices running Android 6.0+
 
 </div>
@@ -37,7 +37,7 @@
 ### Prerequisites
 
 - **JDK 17** (recommended: [Temurin](https://adoptium.net/temurin/releases/) distribution)
-- **Android SDK** (compile SDK 36, build tools 35.0.0, minimum SDK 23)
+- **Android SDK** (compile SDK 36, build tools 36.0.0, minimum SDK 23)
 - **Android Studio** (recommended) or Android SDK command-line tools
 
 ### Building the Project

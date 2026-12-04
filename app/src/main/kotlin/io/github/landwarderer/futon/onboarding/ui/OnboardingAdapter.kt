@@ -11,15 +11,49 @@ import android.view.animation.OvershootInterpolator
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.RecyclerView
+import io.github.landwarderer.futon.R
+import io.github.landwarderer.futon.core.model.titleResId
+import io.github.landwarderer.futon.core.ui.widgets.ChipsView
+import io.github.landwarderer.futon.core.util.ext.getDisplayName
 import io.github.landwarderer.futon.core.util.ext.getThemeColor
 import io.github.landwarderer.futon.core.util.ext.resolveDp
 import io.github.landwarderer.futon.databinding.ItemOnboardingPageBinding
+import io.github.landwarderer.futon.filter.ui.model.FilterProperty
 import io.github.landwarderer.futon.onboarding.model.OnboardingPage
+import org.koitharu.kotatsu.parsers.model.ContentType
+import java.util.Locale
 
 class OnboardingAdapter(
 	private val pages: List<OnboardingPage> = OnboardingPage.entries,
 	private val onQuickActionClick: () -> Unit,
+	private val onBackupClick: () -> Unit,
+	private val onSyncClick: () -> Unit,
+	private val onDirectoriesClick: () -> Unit,
+	private val onCrashReportingChanged: (Boolean) -> Unit,
+	private val onLocaleChecked: (Locale, Boolean) -> Unit,
+	private val onTypeChecked: (ContentType, Boolean) -> Unit,
 ) : RecyclerView.Adapter<OnboardingAdapter.PageViewHolder>() {
+
+	private var localesState: FilterProperty<Locale>? = null
+	private var typesState: FilterProperty<ContentType>? = null
+	private var enabledSourcesCount: Int = 0
+	private var isCrashReportingEnabled: Boolean = false
+
+	fun updateSetupState(
+		locales: FilterProperty<Locale>,
+		types: FilterProperty<ContentType>,
+		enabledSourcesCount: Int,
+		isCrashReportingEnabled: Boolean,
+	) {
+		this.localesState = locales
+		this.typesState = types
+		this.enabledSourcesCount = enabledSourcesCount
+		this.isCrashReportingEnabled = isCrashReportingEnabled
+		val setupIndex = pages.indexOfFirst { it.isSetupPage }
+		if (setupIndex >= 0) {
+			notifyItemChanged(setupIndex, PAYLOAD_SETUP)
+		}
+	}
 
 	override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageViewHolder {
 		val inflater = LayoutInflater.from(parent.context)
@@ -29,6 +63,14 @@ class OnboardingAdapter(
 
 	override fun onBindViewHolder(holder: PageViewHolder, position: Int) {
 		holder.bind(pages[position])
+	}
+
+	override fun onBindViewHolder(holder: PageViewHolder, position: Int, payloads: MutableList<Any>) {
+		if (payloads.contains(PAYLOAD_SETUP) && pages[position].isSetupPage) {
+			holder.bindSetupState()
+		} else {
+			super.onBindViewHolder(holder, position, payloads)
+		}
 	}
 
 	override fun onViewAttachedToWindow(holder: PageViewHolder) {
@@ -80,24 +122,96 @@ class OnboardingAdapter(
 			binding.textTitle.setText(page.titleRes)
 			binding.textSubtitle.setText(page.subtitleRes)
 
-			if (page.isWarningPage) {
-				binding.layoutFeature1.isVisible = false
-				binding.layoutFeature2.isVisible = false
-				binding.layoutFeature3.isVisible = false
-				binding.layoutWarningNotice.isVisible = true
-				binding.buttonQuickAction.setOnClickListener {
-					onQuickActionClick()
+			when {
+				page.isWarningPage -> {
+					binding.layoutFeature1.isVisible = false
+					binding.layoutFeature2.isVisible = false
+					binding.layoutFeature3.isVisible = false
+					binding.layoutSetupContent.isVisible = false
+					binding.layoutWarningNotice.isVisible = true
+					binding.buttonQuickAction.setOnClickListener {
+						onQuickActionClick()
+					}
 				}
-			} else {
-				binding.layoutWarningNotice.isVisible = false
-				binding.layoutFeature1.isVisible = page.feature1Res != null
-				page.feature1Res?.let { binding.textFeature1.setText(it) }
 
-				binding.layoutFeature2.isVisible = page.feature2Res != null
-				page.feature2Res?.let { binding.textFeature2.setText(it) }
+				page.isSetupPage -> {
+					binding.layoutFeature1.isVisible = false
+					binding.layoutFeature2.isVisible = false
+					binding.layoutFeature3.isVisible = false
+					binding.layoutWarningNotice.isVisible = false
+					binding.layoutSetupContent.isVisible = true
+					bindSetupListeners()
+					bindSetupState()
+				}
 
-				binding.layoutFeature3.isVisible = page.feature3Res != null
-				page.feature3Res?.let { binding.textFeature3.setText(it) }
+				else -> {
+					binding.layoutWarningNotice.isVisible = false
+					binding.layoutSetupContent.isVisible = false
+					binding.layoutFeature1.isVisible = page.feature1Res != null
+					page.feature1Res?.let { binding.textFeature1.setText(it) }
+
+					binding.layoutFeature2.isVisible = page.feature2Res != null
+					page.feature2Res?.let { binding.textFeature2.setText(it) }
+
+					binding.layoutFeature3.isVisible = page.feature3Res != null
+					page.feature3Res?.let { binding.textFeature3.setText(it) }
+				}
+			}
+		}
+
+		private fun bindSetupListeners() {
+			binding.chipBackup.setOnClickListener { onBackupClick() }
+			binding.chipSync.setOnClickListener { onSyncClick() }
+			binding.chipDirectories.setOnClickListener { onDirectoriesClick() }
+			binding.chipsLocales.onChipClickListener = ChipsView.OnChipClickListener { chip, data ->
+				if (data is Locale) {
+					onLocaleChecked(data, !chip.isChecked)
+				}
+			}
+			binding.chipsType.onChipClickListener = ChipsView.OnChipClickListener { chip, data ->
+				if (data is ContentType) {
+					onTypeChecked(data, !chip.isChecked)
+				}
+			}
+		}
+
+		fun bindSetupState() {
+			val resources = itemView.resources
+			binding.textSetupSourcesCount.text = resources.getQuantityString(
+				R.plurals.onboarding_sources_enabled,
+				enabledSourcesCount,
+				enabledSourcesCount,
+			)
+
+			binding.switchCrashReporting.setOnCheckedChangeListener(null)
+			binding.switchCrashReporting.isChecked = isCrashReportingEnabled
+			binding.switchCrashReporting.setOnCheckedChangeListener { _, isChecked ->
+				onCrashReportingChanged(isChecked)
+			}
+
+			val context = itemView.context
+			localesState?.let { value ->
+				binding.chipsLocales.setChips(
+					value.availableItems.map {
+						ChipsView.ChipModel(
+							title = it.getDisplayName(context),
+							isChecked = it in value.selectedItems,
+							data = it,
+						)
+					},
+				)
+			}
+
+			typesState?.let { value ->
+				binding.chipsType.setChips(
+					value.availableItems.map {
+						ChipsView.ChipModel(
+							title = context.getString(it.titleResId),
+							isChecked = it in value.selectedItems,
+							data = it,
+						)
+					},
+				)
 			}
 		}
 
@@ -200,5 +314,9 @@ class OnboardingAdapter(
 			glowAnimator?.cancel()
 			glowAnimator = null
 		}
+	}
+
+	private companion object {
+		const val PAYLOAD_SETUP = "setup_state"
 	}
 }

@@ -104,6 +104,13 @@
                 android:layout_height="8dp"
                 android:layout_marginHorizontal="4dp"
                 android:background="@drawable/bg_onboarding_dot_inactive" />
+
+            <View
+                android:id="@+id/dot4"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:layout_marginHorizontal="4dp"
+                android:background="@drawable/bg_onboarding_dot_inactive" />
         </LinearLayout>
 
         <!-- Navigation Buttons -->

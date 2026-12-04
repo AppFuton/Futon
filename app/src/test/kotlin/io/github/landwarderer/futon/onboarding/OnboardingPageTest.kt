@@ -17,19 +17,27 @@ class OnboardingPageTest {
 	@Test
 	fun testOnboardingPageCountAndOrdering() {
 		val pages = OnboardingPage.entries
-		assertEquals(4, pages.size)
+		assertEquals(5, pages.size)
 		assertEquals(OnboardingPage.WELCOME, pages[0])
 		assertEquals(OnboardingPage.DUAL_MODES, pages[1])
 		assertEquals(OnboardingPage.SOURCES_AND_NSFW, pages[2])
-		assertEquals(OnboardingPage.GET_STARTED, pages[3])
+		assertEquals(OnboardingPage.SETUP, pages[3])
+		assertEquals(OnboardingPage.GET_STARTED, pages[4])
 	}
 
 	@Test
-	fun testWarningPageFlag() {
+	fun testPageModeFlags() {
 		assertFalse(OnboardingPage.WELCOME.isWarningPage)
 		assertFalse(OnboardingPage.DUAL_MODES.isWarningPage)
 		assertTrue(OnboardingPage.SOURCES_AND_NSFW.isWarningPage)
+		assertFalse(OnboardingPage.SETUP.isWarningPage)
 		assertFalse(OnboardingPage.GET_STARTED.isWarningPage)
+
+		assertFalse(OnboardingPage.WELCOME.isSetupPage)
+		assertFalse(OnboardingPage.DUAL_MODES.isSetupPage)
+		assertFalse(OnboardingPage.SOURCES_AND_NSFW.isSetupPage)
+		assertTrue(OnboardingPage.SETUP.isSetupPage)
+		assertFalse(OnboardingPage.GET_STARTED.isSetupPage)
 	}
 
 	@Test
@@ -45,7 +53,7 @@ class OnboardingPageTest {
 			assertTrue(page.subtitleRes != 0)
 			assertTrue(page.accentColorAttr != 0)
 
-			if (!page.isWarningPage) {
+			if (!page.isWarningPage && !page.isSetupPage) {
 				assertNotNull(page.feature1Res)
 				assertNotNull(page.feature2Res)
 				assertNotNull(page.feature3Res)
@@ -58,6 +66,7 @@ class OnboardingPageTest {
 		assertEquals(appcompatR.attr.colorPrimary, OnboardingPage.WELCOME.accentColorAttr)
 		assertEquals(materialR.attr.colorTertiary, OnboardingPage.DUAL_MODES.accentColorAttr)
 		assertEquals(appcompatR.attr.colorError, OnboardingPage.SOURCES_AND_NSFW.accentColorAttr)
+		assertEquals(appcompatR.attr.colorPrimary, OnboardingPage.SETUP.accentColorAttr)
 		assertEquals(appcompatR.attr.colorPrimary, OnboardingPage.GET_STARTED.accentColorAttr)
 	}
 

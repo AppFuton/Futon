@@ -564,7 +564,6 @@
     <string name="month">Miesiąc</string>
     <string name="pages_read_s">Strony przeczytane: %s</string>
     <string name="disable_battery_optimization_summary_downloads">Może pomóc w rozpoczęciu pobierania, jeśli masz z nim jakiekolwiek problemy</string>
-    <string name="welcome_text">Wybierz źródła treści, jakie chcesz włączyć. Można to również skonfigurować później w ustawieniach</string>
     <string name="by_name_reverse">Odwrócona nazwa</string>
     <string name="state_upcoming">Nadchodzące</string>
     <string name="rating_safe">Bezpieczny</string>

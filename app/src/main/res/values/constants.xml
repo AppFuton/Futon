@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 	<string name="url_github" translatable="false">https://github.com/AppFuton/Futon</string>
-	<string name="url_telegram_web" translatable="false"></string>
-	<string name="url_telegram" translatable="false"></string>
 	<string name="url_weblate" translatable="false">https://hosted.weblate.org/engage/Futon</string>
 	<string name="url_user_manual" translatable="false">https://futonapp.pages.dev/manuals/guides/getting-started/</string>
 	<string name="account_type_sync" translatable="false">io.github.landwarderer.futon.sync</string>
@@ -42,7 +40,7 @@
 		<item>1</item>
 	</string-array>
 	<string-array name="sync_url_list" translatable="false">
-		<item>https://sync.futonapp.pages.dev</item>
+		<item>https://6a7150c62daa.infynix.de</item>
 		<item>https://moe.shirizu.org</item>
 	</string-array>
 	<string-array name="values_proxy_types" translatable="false">
