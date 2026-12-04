@@ -85,6 +85,18 @@ class SavedFiltersRepository @Inject constructor(
         }
     }
 
+    suspend fun clearAll(sources: Iterable<MangaSource>) = withContext(Dispatchers.IO) {
+        for (source in sources) {
+            val prefs = getPrefs(source)
+            val keys = prefs.all.keys.filter { it.startsWith(FILTER_PREFIX) }
+            if (keys.isNotEmpty()) {
+                prefs.edit(commit = true) {
+                    keys.forEach { remove(it) }
+                }
+            }
+        }
+    }
+
     private fun persist(persistableFilter: PersistableFilter) {
         val prefs = getPrefs(persistableFilter.source)
         val json = Json.encodeToString(persistableFilter)

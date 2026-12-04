@@ -12,6 +12,7 @@ import io.github.landwarderer.futon.backups.data.model.MangaBackup
 import io.github.landwarderer.futon.backups.data.model.ScrobblingBackup
 import io.github.landwarderer.futon.backups.data.model.SourceBackup
 import io.github.landwarderer.futon.backups.data.model.StatisticBackup
+import io.github.landwarderer.futon.backups.data.model.VaultSnapshotDocument
 import io.github.landwarderer.futon.backups.domain.BackupSection
 import io.github.landwarderer.futon.core.db.MangaDatabase
 import io.github.landwarderer.futon.core.prefs.AppSettings
@@ -29,12 +30,15 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.json.DecodeSequenceMode
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeToSequence
 import kotlinx.serialization.json.encodeToStream
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.serializer
 import org.json.JSONArray
 import org.json.JSONObject
@@ -62,6 +66,8 @@ class BackupRepository @Inject constructor(
         ignoreUnknownKeys = true
         useAlternativeNames = false
     }
+
+    internal var transactionRunner: (suspend (suspend () -> Unit) -> Unit)? = null
 
     suspend fun createBackup(
         output: ZipOutputStream,
@@ -191,18 +197,10 @@ class BackupRepository @Inject constructor(
                         getBookmarksDao().upsert(it.bookmarks.map { b -> b.toEntity() })
                     }
 
-                    BackupSection.SOURCES -> {
-                        val sources = input.readJsonArray<SourceBackup>(serializer()).toList()
-                        if (!isMerge && sources.isNotEmpty()) {
-                            // The backup holds only the enabled sources, so a plain upsert would keep every
-                            // source already enabled here, e.g. the defaults enabled on a fresh install.
-                            // Replace the selection instead; merging keeps adding to it.
-                            database.getSourcesDao().disableAllSources()
-                        }
-                        sources.asSequence().restoreToDb {
-                            getSourcesDao().upsert(it.toEntity())
-                        }
-                    }
+					BackupSection.SOURCES -> {
+						val sources = input.readJsonArray<SourceBackup>(serializer()).toList()
+						restoreSources(sources, isMerge)
+					}
 
                     BackupSection.SCROBBLING -> input.readJsonArray<ScrobblingBackup>(serializer()).restoreToDb {
                         getScrobblingDao().upsert(it.toEntity())
@@ -255,16 +253,205 @@ class BackupRepository @Inject constructor(
         serializer: DeserializationStrategy<T>,
     ): Sequence<T> = json.decodeToSequence(this, serializer, DecodeSequenceMode.ARRAY_WRAPPED)
 
-    private fun InputStream.readMap(): Map<String, Any?> {
-        val jo = JSONArray(readString()).getJSONObject(0)
-        val map = ArrayMap<String, Any?>(jo.length())
-        val keys = jo.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            map[key] = jo.get(key)
-        }
-        return map
-    }
+	suspend fun exportVaultSnapshotBytes(): ByteArray {
+		val sources = mangaSourcesRepository.getEnabledSources()
+		val savedFilters = sources.flatMap { source ->
+			savedFiltersRepository.getAll(source)
+		}
+		val doc = VaultSnapshotDocument(
+			index = BackupIndex(),
+			history = database.getHistoryDao().dump().map { HistoryBackup(it) }.toList(),
+			categories = database.getFavouriteCategoriesDao().findAll().map { CategoryBackup(it) },
+			favourites = database.getFavouritesDao().dump().map { FavouriteBackup(it) }.toList(),
+			settings = json.parseToJsonElement(dumpSettings()).jsonObject,
+			readerGrid = json.parseToJsonElement(dumpReaderGridSettings()).jsonObject,
+			bookmarks = database.getBookmarksDao().dump().map { BookmarkBackup(it.first, it.second) }.toList(),
+			sources = database.getSourcesDao().dumpEnabled().map { SourceBackup(it) }.toList(),
+			scrobbling = database.getScrobblingDao().dumpEnabled().map { ScrobblingBackup(it) }.toList(),
+			statistics = database.getStatsDao().dumpEnabled().map { StatisticBackup(it) }.toList(),
+			savedFilters = savedFilters,
+		)
+		return json.encodeToString(VaultSnapshotDocument.serializer(), doc).toByteArray(Charsets.UTF_8)
+	}
+
+	suspend fun restoreVaultSnapshotBytes(
+		jsonBytes: ByteArray,
+		isMerge: Boolean = true,
+		applySettings: Boolean = !isMerge,
+	): CompositeResult {
+		val doc = json.decodeFromString(
+			VaultSnapshotDocument.serializer(),
+			jsonBytes.toString(Charsets.UTF_8),
+		)
+		var result = CompositeResult.EMPTY
+		val syncIdToLocalId = HashMap<String, Long>()
+		val remoteCatIdToLocalId = HashMap<Int, Long>()
+		if (!isMerge) {
+			runInDbTransaction {
+				database.getBookmarksDao().clear()
+				database.getFavouritesDao().clear()
+				database.getFavouriteCategoriesDao().clear()
+				database.getHistoryDao().clearAll()
+				database.getScrobblingDao().clear()
+				database.getStatsDao().clear()
+				database.getSourcesDao().disableAllSources()
+				for (cat in doc.categories) {
+					database.restoreCategoryItem(cat, syncIdToLocalId, remoteCatIdToLocalId)
+					result += CompositeResult.success()
+				}
+				for (h in doc.history) {
+					database.restoreHistoryItem(h)
+					result += CompositeResult.success()
+				}
+				for (fav in doc.favourites) {
+					database.restoreFavouriteItem(fav, syncIdToLocalId, remoteCatIdToLocalId)
+					result += CompositeResult.success()
+				}
+				for (bm in doc.bookmarks) {
+					database.upsertManga(bm.manga)
+					database.getBookmarksDao().upsert(bm.bookmarks.map { it.toEntity() })
+					result += CompositeResult.success()
+				}
+				for (src in doc.sources) {
+					database.getSourcesDao().upsert(src.toEntity())
+					result += CompositeResult.success()
+				}
+				for (scrobble in doc.scrobbling) {
+					database.getScrobblingDao().upsert(scrobble.toEntity())
+					result += CompositeResult.success()
+				}
+				for (stat in doc.statistics) {
+					database.getStatsDao().upsert(stat.toEntity())
+					result += CompositeResult.success()
+				}
+			}
+			savedFiltersRepository.clearAll(mangaSourcesRepository.getEnabledSources() + mangaSourcesRepository.allMangaSources)
+		} else {
+			result += doc.categories.asSequence().restoreToDb { cat ->
+				restoreCategoryItem(cat, syncIdToLocalId, remoteCatIdToLocalId)
+			}
+			result += doc.history.asSequence().restoreToDb { h ->
+				restoreHistoryItem(h)
+			}
+			result += doc.favourites.asSequence().restoreToDb { fav ->
+				restoreFavouriteItem(fav, syncIdToLocalId, remoteCatIdToLocalId)
+			}
+			result += doc.bookmarks.asSequence().restoreToDb {
+				upsertManga(it.manga)
+				getBookmarksDao().upsert(it.bookmarks.map { b -> b.toEntity() })
+			}
+			result += restoreSources(doc.sources, isMerge = true)
+			result += doc.scrobbling.asSequence().restoreToDb {
+				getScrobblingDao().upsert(it.toEntity())
+			}
+			result += doc.statistics.asSequence().restoreToDb {
+				getStatsDao().upsert(it.toEntity())
+			}
+		}
+		if (applySettings && doc.settings.isNotEmpty()) {
+			settings.upsertAll(jsonObjectToMap(JSONObject(doc.settings.toString())), isMerge)
+			result += CompositeResult.success()
+		}
+		if (applySettings && doc.readerGrid.isNotEmpty()) {
+			tapGridSettings.upsertAll(jsonObjectToMap(JSONObject(doc.readerGrid.toString())), isMerge)
+			result += CompositeResult.success()
+		}
+		result += doc.savedFilters.asSequence().restoreWithoutTransaction {
+			savedFiltersRepository.save(it)
+		}
+		return result
+	}
+
+	private suspend fun MangaDatabase.restoreCategoryItem(
+		cat: CategoryBackup,
+		syncIdToLocalId: MutableMap<String, Long>,
+		remoteCatIdToLocalId: MutableMap<Int, Long>,
+	) {
+		val dao = getFavouriteCategoriesDao()
+		val syncId = cat.syncId
+		val existing = if (syncId != null) {
+			dao.findBySyncIdIncludingDeleted(syncId)
+		} else {
+			dao.findIncludingDeleted(cat.categoryId)
+		}
+		if (existing == null) {
+			val resolvedSyncId = syncId ?: java.util.UUID.randomUUID().toString()
+			val entity = cat.toEntity(
+				localCategoryId = if (syncId != null) 0 else cat.categoryId,
+				resolvedSyncId = resolvedSyncId,
+			)
+			val newId = if (entity.categoryId == 0) {
+				dao.insert(entity)
+			} else {
+				dao.upsert(entity)
+				entity.categoryId.toLong()
+			}
+			syncIdToLocalId[resolvedSyncId] = newId
+			remoteCatIdToLocalId[cat.categoryId] = newId
+		} else {
+			val localId = existing.categoryId.toLong()
+			syncIdToLocalId[existing.syncId] = localId
+			remoteCatIdToLocalId[cat.categoryId] = localId
+			if (maxOf(existing.updatedAt, existing.deletedAt) < cat.updatedAt) {
+				dao.upsert(cat.toEntity(localCategoryId = existing.categoryId, resolvedSyncId = existing.syncId))
+			}
+		}
+	}
+
+	private suspend fun MangaDatabase.restoreHistoryItem(h: HistoryBackup) {
+		val dao = getHistoryDao()
+		val existing = dao.findIncludingDeleted(h.mangaId)
+		if (existing == null || maxOf(existing.updatedAt, existing.deletedAt) < h.updatedAt) {
+			upsertManga(h.manga)
+			dao.upsert(h.toEntity())
+		}
+	}
+
+	private suspend fun MangaDatabase.restoreFavouriteItem(
+		fav: FavouriteBackup,
+		syncIdToLocalId: Map<String, Long>,
+		remoteCatIdToLocalId: Map<Int, Long>,
+	) {
+		val localCategoryId = fav.categorySyncId?.let { syncIdToLocalId[it] }
+			?: remoteCatIdToLocalId[fav.categoryId.toInt()]
+			?: fav.categoryId
+		val category = getFavouriteCategoriesDao().findIncludingDeleted(localCategoryId.toInt())
+		if (category != null && (category.deletedAt == 0L || category.deletedAt < fav.createdAt)) {
+			val favDao = getFavouritesDao()
+			val existing = favDao.findIncludingDeleted(fav.mangaId, localCategoryId)
+			if (existing == null || maxOf(existing.createdAt, existing.deletedAt) < fav.createdAt) {
+				upsertManga(fav.manga)
+				favDao.upsert(fav.toEntity(localCategoryId = localCategoryId))
+			}
+		}
+	}
+
+	private suspend fun restoreSources(
+		sources: List<SourceBackup>,
+		isMerge: Boolean,
+	): CompositeResult {
+		if (!isMerge && sources.isNotEmpty()) {
+			database.getSourcesDao().disableAllSources()
+		}
+		return sources.asSequence().restoreToDb {
+			getSourcesDao().upsert(it.toEntity())
+		}
+	}
+
+	private fun InputStream.readMap(): Map<String, Any?> {
+		val jo = JSONArray(readString()).getJSONObject(0)
+		return jsonObjectToMap(jo)
+	}
+
+	private fun jsonObjectToMap(jo: JSONObject): Map<String, Any?> {
+		val map = ArrayMap<String, Any?>(jo.length())
+		val keys = jo.keys()
+		while (keys.hasNext()) {
+			val key = keys.next()
+			map[key] = jo.get(key)
+		}
+		return map
+	}
 
     private fun ZipOutputStream.writeString(
         section: BackupSection,
@@ -307,10 +494,19 @@ class BackupRepository @Inject constructor(
     private suspend inline fun <T> Sequence<T>.restoreToDb(crossinline block: suspend MangaDatabase.(T) -> Unit): CompositeResult {
         return fold(CompositeResult.EMPTY) { result, item ->
             result + runCatchingCancellable {
-                database.withTransaction {
+                runInDbTransaction {
                     database.block(item)
                 }
             }
+        }
+    }
+
+    private suspend fun runInDbTransaction(block: suspend () -> Unit) {
+        val customRunner = transactionRunner
+        if (customRunner != null) {
+            customRunner(block)
+        } else {
+            database.withTransaction { block() }
         }
     }
 

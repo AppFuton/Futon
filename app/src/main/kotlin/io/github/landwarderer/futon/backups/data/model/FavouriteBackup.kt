@@ -14,6 +14,7 @@ class FavouriteBackup(
 	@SerialName("pinned") val isPinned: Boolean = false,
 	@SerialName("created_at") val createdAt: Long,
 	@SerialName("manga") val manga: MangaBackup,
+	@SerialName("category_sync_id") val categorySyncId: String? = null,
 ) {
 
 	constructor(entity: FavouriteManga) : this(
@@ -23,11 +24,13 @@ class FavouriteBackup(
 		isPinned = entity.favourite.isPinned,
 		createdAt = entity.favourite.createdAt,
 		manga = MangaBackup(MangaWithTags(entity.manga, entity.tags)),
+		categorySyncId = entity.categories.firstOrNull { it.categoryId.toLong() == entity.favourite.categoryId }?.syncId
+			?: entity.categories.firstOrNull()?.syncId,
 	)
 
-	fun toEntity() = FavouriteEntity(
+	fun toEntity(localCategoryId: Long = categoryId) = FavouriteEntity(
 		mangaId = mangaId,
-		categoryId = categoryId,
+		categoryId = localCategoryId,
 		sortKey = sortKey,
 		isPinned = isPinned,
 		createdAt = createdAt,

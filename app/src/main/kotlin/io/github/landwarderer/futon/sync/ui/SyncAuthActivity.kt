@@ -1,8 +1,5 @@
 package io.github.landwarderer.futon.sync.ui
 
-import android.accounts.Account
-import android.accounts.AccountAuthenticatorResponse
-import android.accounts.AccountManager
 import android.os.Bundle
 import android.text.Editable
 import android.view.View
@@ -17,6 +14,7 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.fragment.app.FragmentResultListener
 import androidx.transition.TransitionManager
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.transition.MaterialSharedAxis
 import dagger.hilt.android.AndroidEntryPoint
@@ -25,54 +23,55 @@ import io.github.landwarderer.futon.core.ui.BaseActivity
 import io.github.landwarderer.futon.core.ui.util.DefaultTextWatcher
 import io.github.landwarderer.futon.core.util.ext.consumeAllSystemBarsInsets
 import io.github.landwarderer.futon.core.util.ext.getDisplayMessage
-import io.github.landwarderer.futon.core.util.ext.getParcelableExtraCompat
 import io.github.landwarderer.futon.core.util.ext.observe
 import io.github.landwarderer.futon.core.util.ext.observeEvent
 import io.github.landwarderer.futon.core.util.ext.systemBarsInsets
 import io.github.landwarderer.futon.databinding.ActivitySyncAuthBinding
-import io.github.landwarderer.futon.sync.data.SyncSettings
-import io.github.landwarderer.futon.sync.domain.SyncAuthResult
 
 private const val PAGE_EMAIL = 0
 private const val PAGE_PASSWORD = 1
-private const val PASSWORD_MIN_LENGTH = 4
+private const val SIGN_IN_PASSWORD_MIN_LENGTH = 4
+private const val REGISTER_PASSWORD_MIN_LENGTH = 8
 
 @AndroidEntryPoint
 class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickListener, FragmentResultListener,
-	DefaultTextWatcher {
+	DefaultTextWatcher, MaterialButtonToggleGroup.OnButtonCheckedListener {
 
-	private var accountAuthenticatorResponse: AccountAuthenticatorResponse? = null
-	private var resultBundle: Bundle? = null
 	private val pageBackCallback = PageBackCallback()
-
-	private val regexEmail = Regex("^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,6}$", RegexOption.IGNORE_CASE)
-
+	private val regexEmail = Regex("^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$", RegexOption.IGNORE_CASE)
 	private val viewModel by viewModels<SyncAuthViewModel>()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		setContentView(ActivitySyncAuthBinding.inflate(layoutInflater))
-		accountAuthenticatorResponse =
-			intent.getParcelableExtraCompat(AccountManager.KEY_ACCOUNT_AUTHENTICATOR_RESPONSE)
-		accountAuthenticatorResponse?.onRequestContinued()
+
 		viewBinding.buttonNext.setOnClickListener(this)
 		viewBinding.buttonBack.setOnClickListener(this)
 		viewBinding.buttonCancel.setOnClickListener(this)
 		viewBinding.buttonDone.setOnClickListener(this)
 		viewBinding.buttonSettings.setOnClickListener(this)
+		viewBinding.buttonRecoveryRestore.setOnClickListener(this)
+		viewBinding.toggleMode.addOnButtonCheckedListener(this)
 		viewBinding.editEmail.addTextChangedListener(this)
 		viewBinding.editPassword.addTextChangedListener(this)
+		viewBinding.editConfirmPassword.addTextChangedListener(this)
 
 		onBackPressedDispatcher.addCallback(pageBackCallback)
 
-		viewModel.onTokenObtained.observeEvent(this, ::onTokenReceived)
+		viewModel.onAuthSuccess.observeEvent(this, ::onAuthSuccess)
 		viewModel.onError.observeEvent(this, ::onError)
 		viewModel.isLoading.observe(this, ::onLoadingStateChanged)
+		viewModel.isRegisterMode.observe(this, ::onRegisterModeChanged)
 		viewModel.onAccountAlreadyExists.observeEvent(this) {
 			onAccountAlreadyExists()
 		}
 
 		supportFragmentManager.setFragmentResultListener(SyncHostDialogFragment.REQUEST_KEY, this, this)
+		supportFragmentManager.setFragmentResultListener(
+			SyncRecoveryRestoreDialogFragment.REQUEST_KEY,
+			this,
+			this,
+		)
 		if (savedInstanceState == null) {
 			setPage(PAGE_EMAIL)
 		} else {
@@ -96,6 +95,12 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 		return insets.consumeAllSystemBarsInsets()
 	}
 
+	override fun onButtonChecked(group: MaterialButtonToggleGroup, checkedId: Int, isChecked: Boolean) {
+		if (isChecked) {
+			viewModel.isRegisterMode.value = checkedId == R.id.button_mode_register
+		}
+	}
+
 	override fun onClick(v: View) {
 		when (v.id) {
 			R.id.button_cancel -> {
@@ -113,39 +118,70 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 				viewBinding.editEmail.requestFocus()
 			}
 
-			R.id.button_done -> {
-				viewModel.obtainToken(
-					email = viewBinding.editEmail.text.toString().trim(),
-					password = viewBinding.editPassword.text.toString(),
-				)
-			}
+			R.id.button_done -> submitAuth()
 
 			R.id.button_settings -> {
 				SyncHostDialogFragment.show(supportFragmentManager, viewModel.syncURL.value)
+			}
+
+			R.id.button_recovery_restore -> {
+				SyncRecoveryRestoreDialogFragment.show(supportFragmentManager)
 			}
 		}
 	}
 
 	override fun onFragmentResult(requestKey: String, result: Bundle) {
-		val syncURL = result.getString(SyncHostDialogFragment.KEY_SYNC_URL) ?: return
-		viewModel.syncURL.value = syncURL
-	}
+		when (requestKey) {
+			SyncHostDialogFragment.REQUEST_KEY -> {
+				val syncURL = result.getString(SyncHostDialogFragment.KEY_SYNC_URL) ?: return
+				viewModel.syncURL.value = syncURL
+			}
 
-	override fun finish() {
-		accountAuthenticatorResponse?.let { response ->
-			resultBundle?.also {
-				response.onResult(it)
-			} ?: response.onError(AccountManager.ERROR_CODE_CANCELED, getString(R.string.canceled))
+			SyncRecoveryRestoreDialogFragment.REQUEST_KEY -> {
+				if (result.getBoolean(SyncRecoveryRestoreDialogFragment.KEY_RESTORED, false)) {
+					Toast.makeText(this, R.string.sync_recovery_restored, Toast.LENGTH_SHORT).show()
+				}
+			}
 		}
-		super.finish()
 	}
 
 	override fun afterTextChanged(s: Editable?) {
 		val isLoading = viewModel.isLoading.value
+		val isRegister = viewModel.isRegisterMode.value
 		val email = viewBinding.editEmail.text?.trim()?.toString()
-		val password = viewBinding.editPassword.text?.toString()
+		val password = viewBinding.editPassword.text?.toString().orEmpty()
+		val confirmPassword = viewBinding.editConfirmPassword.text?.toString().orEmpty()
+
 		viewBinding.buttonNext.isEnabled = !isLoading && !email.isNullOrEmpty() && regexEmail.matches(email)
-		viewBinding.buttonDone.isEnabled = !isLoading && password != null && password.length >= PASSWORD_MIN_LENGTH
+
+		val minLen = if (isRegister) REGISTER_PASSWORD_MIN_LENGTH else SIGN_IN_PASSWORD_MIN_LENGTH
+		val passwordValid = password.length >= minLen
+		val confirmValid = !isRegister || password == confirmPassword
+
+		viewBinding.layoutConfirmPassword.error = if (isRegister && confirmPassword.isNotEmpty() && !confirmValid) {
+			getString(R.string.sync_passwords_do_not_match)
+		} else {
+			null
+		}
+		viewBinding.layoutPassword.error = if (isRegister && password.isNotEmpty() && !passwordValid) {
+			getString(R.string.sync_password_too_short_register)
+		} else {
+			null
+		}
+		viewBinding.buttonDone.isEnabled = !isLoading && passwordValid && confirmValid
+	}
+
+	private fun submitAuth() {
+		viewModel.authenticate(
+			email = viewBinding.editEmail.text.toString().trim(),
+			password = viewBinding.editPassword.text.toString(),
+		)
+	}
+
+	private fun onRegisterModeChanged(isRegister: Boolean) {
+		val onPasswordPage = viewBinding.layoutPassword.isVisible
+		viewBinding.layoutConfirmPassword.isVisible = onPasswordPage && isRegister
+		afterTextChanged(null)
 	}
 
 	private fun onLoadingStateChanged(isLoading: Boolean) {
@@ -153,6 +189,8 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 			progressBar.isInvisible = !isLoading
 			editEmail.isEnabled = !isLoading
 			editPassword.isEnabled = !isLoading
+			editConfirmPassword.isEnabled = !isLoading
+			toggleMode.isEnabled = !isLoading
 		}
 		afterTextChanged(null)
 		pageBackCallback.update()
@@ -165,13 +203,16 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 				val transition = MaterialSharedAxis(MaterialSharedAxis.X, page > currentPage)
 				TransitionManager.beginDelayedTransition(layoutContent, transition)
 			}
+			val isRegister = viewModel.isRegisterMode.value
 			buttonNext.isVisible = page == PAGE_EMAIL
 			buttonBack.isVisible = page == PAGE_PASSWORD
 			buttonSettings.isVisible = page == PAGE_EMAIL
+			buttonRecoveryRestore.isVisible = page == PAGE_EMAIL
 			buttonDone.isVisible = page == PAGE_PASSWORD
 			buttonCancel.isVisible = page == PAGE_EMAIL
 			layoutEmail.isVisible = page == PAGE_EMAIL
 			layoutPassword.isVisible = page == PAGE_PASSWORD
+			layoutConfirmPassword.isVisible = page == PAGE_PASSWORD && isRegister
 		}
 		pageBackCallback.update()
 	}
@@ -184,33 +225,14 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 			.show()
 	}
 
-	private fun onTokenReceived(authResult: SyncAuthResult) {
-		val am = AccountManager.get(this)
-		val account = Account(authResult.email, getString(R.string.account_type_sync))
-		val userdata = Bundle(1)
-		userdata.putString(SyncSettings.KEY_SYNC_URL, authResult.syncURL)
-		val result = Bundle()
-		if (am.addAccountExplicitly(account, authResult.password, userdata)) {
-			result.putString(AccountManager.KEY_ACCOUNT_NAME, account.name)
-			result.putString(AccountManager.KEY_ACCOUNT_TYPE, account.type)
-			result.putString(AccountManager.KEY_AUTHTOKEN, authResult.token)
-			am.setAuthToken(account, account.type, authResult.token)
-		} else {
-			result.putString(AccountManager.KEY_ERROR_MESSAGE, getString(R.string.account_already_exists))
-		}
-		resultBundle = result
+	private fun onAuthSuccess(unit: Unit) {
 		setResult(RESULT_OK)
 		finish()
 	}
 
 	private fun onAccountAlreadyExists() {
-		Toast.makeText(this, R.string.account_already_exists, Toast.LENGTH_SHORT)
-			.show()
-		accountAuthenticatorResponse?.onError(
-			AccountManager.ERROR_CODE_UNSUPPORTED_OPERATION,
-			getString(R.string.account_already_exists),
-		)
-		super.finishAfterTransition()
+		Toast.makeText(this, R.string.account_already_exists, Toast.LENGTH_SHORT).show()
+		finish()
 	}
 
 	private inner class PageBackCallback : OnBackPressedCallback(false) {
@@ -222,7 +244,7 @@ class SyncAuthActivity : BaseActivity<ActivitySyncAuthBinding>(), View.OnClickLi
 		}
 
 		fun update() {
-			isEnabled = !viewBinding.progressBar.isVisible && viewBinding.editPassword.isVisible
+			isEnabled = !viewBinding.progressBar.isVisible && viewBinding.layoutPassword.isVisible
 		}
 	}
 }

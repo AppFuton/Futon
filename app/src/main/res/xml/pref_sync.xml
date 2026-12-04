@@ -1,9 +1,99 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen
-	xmlns:android="http://schemas.android.com/apk/res/android">
+	xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	android:title="@string/sync_settings">
+
+	<Preference
+		android:key="sync_account"
+		android:persistent="false"
+		android:summary="@string/sync_not_signed_in"
+		android:title="@string/sync" />
+
+	<Preference
+		android:key="sync_status"
+		android:persistent="false"
+		android:summary="@string/sync_status_never"
+		android:title="@string/sync_status" />
+
+	<Preference
+		android:key="sync_conflict"
+		android:persistent="false"
+		android:title="@string/sync_conflict_title"
+		app:isPreferenceVisible="false" />
 
 	<Preference
 		android:key="host"
+		android:persistent="false"
 		android:title="@string/server_address" />
+
+	<Preference
+		android:key="sync_test_connection"
+		android:persistent="false"
+		android:title="@string/sync_test_connection" />
+
+	<PreferenceCategory android:title="@string/sync">
+
+		<SwitchPreferenceCompat
+			android:defaultValue="true"
+			android:key="sync_auto"
+			android:persistent="false"
+			android:summary="@string/sync_auto_sync_summary"
+			android:title="@string/sync_auto_sync" />
+
+		<Preference
+			android:key="sync_now"
+			android:persistent="false"
+			android:summary="@string/sync_now_summary"
+			android:title="@string/sync_now" />
+
+		<Preference
+			android:key="sync_upload_snapshot"
+			android:persistent="false"
+			android:summary="@string/sync_upload_snapshot_summary"
+			android:title="@string/sync_upload_snapshot" />
+
+		<Preference
+			android:key="sync_restore_snapshot"
+			android:persistent="false"
+			android:summary="@string/sync_restore_snapshot_summary"
+			android:title="@string/sync_restore_snapshot" />
+
+	</PreferenceCategory>
+
+	<PreferenceCategory android:title="@string/security_and_privacy">
+
+		<SwitchPreferenceCompat
+			android:defaultValue="false"
+			android:key="sync_biometric_unlock"
+			android:persistent="false"
+			android:summary="@string/sync_biometric_unlock_summary"
+			android:title="@string/sync_biometric_unlock" />
+
+		<Preference
+			android:key="sync_change_password"
+			android:persistent="false"
+			android:summary="@string/sync_change_password_summary"
+			android:title="@string/sync_change_password" />
+
+		<Preference
+			android:key="sync_export_recovery"
+			android:persistent="false"
+			android:summary="@string/sync_export_recovery_key_summary"
+			android:title="@string/sync_export_recovery_key" />
+
+		<Preference
+			android:key="sync_export_vault_file"
+			android:persistent="false"
+			android:summary="@string/sync_export_vault_file_summary"
+			android:title="@string/sync_export_vault_file" />
+
+		<Preference
+			android:key="sync_import_recovery"
+			android:persistent="false"
+			android:summary="@string/sync_import_recovery_key_summary"
+			android:title="@string/sync_import_recovery_key" />
+
+	</PreferenceCategory>
 
 </PreferenceScreen>
