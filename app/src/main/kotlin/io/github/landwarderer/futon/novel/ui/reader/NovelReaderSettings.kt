@@ -61,17 +61,35 @@ data class NovelReaderSettings(
 		fun load(context: Context): NovelReaderSettings {
 			val prefs = PreferenceManager.getDefaultSharedPreferences(context)
 			return NovelReaderSettings(
-				fontSizeSp = prefs.getFloat(KEY_FONT_SIZE, 18f),
+				fontSizeSp = prefs.getFloatCompat(KEY_FONT_SIZE, 18f),
 				theme = prefs.getEnumValue(KEY_THEME, NovelTheme.DARK),
 				customBackgroundColor = prefs.getInt(KEY_BG_COLOR, Color.parseColor("#141414")),
 				customTextColor = prefs.getInt(KEY_TEXT_COLOR, Color.parseColor("#E0E0E0")),
 				fontFamily = prefs.getString(KEY_FONT_FAMILY, "serif") ?: "serif",
-				lineSpacingMultiplier = prefs.getFloat(KEY_LINE_SPACING, 1.6f),
-				paragraphMarginEm = prefs.getFloat(KEY_PARA_MARGIN, 1.0f),
+				lineSpacingMultiplier = prefs.getFloatCompat(KEY_LINE_SPACING, 1.6f),
+				paragraphMarginEm = prefs.getFloatCompat(KEY_PARA_MARGIN, 1.0f),
 				pageMarginDp = prefs.getInt(KEY_PAGE_MARGIN, 18),
 				textAlignment = prefs.getEnumValue(KEY_TEXT_ALIGN, NovelTextAlign.LEFT),
 				readingMode = prefs.getEnumValue(KEY_READING_MODE, NovelReadingMode.CONTINUOUS_SCROLL),
 			)
+		}
+
+		// Float preferences restored from a JSON backup may come back as another type
+		private fun SharedPreferences.getFloatCompat(key: String, defaultValue: Float): Float = try {
+			getFloat(key, defaultValue)
+		} catch (_: ClassCastException) {
+			val fixedValue = when (val rawValue = all[key]) {
+				is Number -> rawValue.toFloat()
+				is String -> rawValue.toFloatOrNull()
+				else -> null
+			}
+			if (fixedValue == null || !fixedValue.isFinite()) {
+				edit { remove(key) }
+				defaultValue
+			} else {
+				edit { putFloat(key, fixedValue) }
+				fixedValue
+			}
 		}
 
 		fun save(context: Context, settings: NovelReaderSettings) {
