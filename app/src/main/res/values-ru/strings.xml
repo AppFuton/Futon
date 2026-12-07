@@ -1112,4 +1112,6 @@
     <string name="exclude_nsfw_from_shortcuts_summary">Манга для взрослых не будет отображаться в меню быстрых действий при долгом нажатии на значок приложения</string>
     <string name="update_removed">Обновление удалено</string>
     <string name="recently_read_manga">Недавно прочитанная манга</string>
+    <string name="onboarding_page_setup_badge">Первоначальная настройка</string>
+    <string name="onboarding_page_setup_title">Быстрая настройка</string>
 </resources>
