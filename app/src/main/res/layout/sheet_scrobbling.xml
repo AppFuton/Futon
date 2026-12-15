@@ -30,7 +30,7 @@
 			android:foreground="?selectableItemBackground"
 			android:scaleType="centerCrop"
 			app:layout_constraintDimensionRatio="H,13:18"
-			app:layout_constraintEnd_toStartOf="@id/barrier_rating"
+			app:layout_constraintEnd_toStartOf="@id/barrier_cover"
 			app:layout_constraintHorizontal_bias="0"
 			app:layout_constraintStart_toStartOf="parent"
 			app:layout_constraintTop_toBottomOf="@id/headerBar"
@@ -41,11 +41,18 @@
 			tools:ignore="ContentDescription,UnusedAttribute" />
 
 		<androidx.constraintlayout.widget.Barrier
-			android:id="@+id/barrier_rating"
+			android:id="@+id/barrier_cover"
 			android:layout_width="wrap_content"
 			android:layout_height="wrap_content"
 			app:barrierDirection="left"
 			app:constraint_referenced_ids="ratingBar" />
+
+		<androidx.constraintlayout.widget.Barrier
+			android:id="@+id/barrier_rating"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			app:barrierDirection="bottom"
+			app:constraint_referenced_ids="ratingBar,button_clear_rating" />
 
 		<ImageView
 			android:id="@+id/imageView_logo"
@@ -93,10 +100,11 @@
 			android:layout_height="wrap_content"
 			android:layout_marginStart="16dp"
 			android:layout_marginTop="6dp"
+			android:layout_marginEnd="16dp"
 			android:numStars="5"
 			android:stepSize="0.5"
 			app:layout_constrainedWidth="true"
-			app:layout_constraintEnd_toStartOf="@id/button_clear_rating"
+			app:layout_constraintEnd_toEndOf="parent"
 			app:layout_constraintHorizontal_bias="0"
 			app:layout_constraintStart_toEndOf="@id/imageView_cover"
 			app:layout_constraintTop_toBottomOf="@id/textView_title"
@@ -112,10 +120,8 @@
 			android:contentDescription="@string/clear"
 			android:src="@drawable/ic_clear_all"
 			android:visibility="gone"
-			app:layout_constraintBottom_toBottomOf="@id/ratingBar"
-			app:layout_constraintEnd_toEndOf="parent"
-			app:layout_constraintStart_toEndOf="@id/ratingBar"
-			app:layout_constraintTop_toTopOf="@id/ratingBar"
+			app:layout_constraintStart_toStartOf="@id/ratingBar"
+			app:layout_constraintTop_toBottomOf="@id/ratingBar"
 			app:tint="?android:colorControlNormal" />
 
 		<Spinner
@@ -128,7 +134,7 @@
 			android:entries="@array/scrobbling_statuses"
 			app:layout_constraintEnd_toEndOf="parent"
 			app:layout_constraintStart_toEndOf="@id/imageView_cover"
-			app:layout_constraintTop_toBottomOf="@id/ratingBar" />
+			app:layout_constraintTop_toBottomOf="@id/barrier_rating" />
 
 		<androidx.constraintlayout.widget.Barrier
 			android:id="@+id/barrier_header"
