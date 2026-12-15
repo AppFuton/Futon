@@ -25,6 +25,7 @@ import io.github.landwarderer.futon.scrobbling.common.domain.model.ScrobblerUser
 import java.security.SecureRandom
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToInt
 
 private const val REDIRECT_URI = "futon://mal-auth"
 private const val BASE_WEB_URL = "https://myanimelist.net"
@@ -149,9 +150,11 @@ class MALRepository @Inject constructor(
 
 	override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {
 		val body = FormBody.Builder()
-			.add("status", status.toString())
-			.add("score", rating.toInt().toString())
+			.add("score", rating.roundToInt().coerceIn(0, 10).toString())
 			.add("comments", comment.orEmpty())
+		status?.let {
+			body.add("status", it)
+		}
 		val url = BASE_API_URL.toHttpUrl().newBuilder()
 			.addPathSegment("manga")
 			.addPathSegment(rateId.toString())

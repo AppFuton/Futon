@@ -186,7 +186,10 @@ class KitsuRepository(
 			put("id", rateId)
 			putJO("attributes") {
 				put("status", status)
-				put("ratingTwenty", (rating * 20).toInt().coerceIn(2, 20))
+				put(
+					"ratingTwenty",
+					if (rating > 0f) (rating * 20).toInt().coerceIn(2, 20) else JSONObject.NULL,
+				)
 				put("notes", comment)
 			}
 		}
@@ -231,7 +234,11 @@ class KitsuRepository(
 			status = attrs.getString("status"),
 			chapter = attrs.getIntOrDefault("progress", 0),
 			comment = attrs.getStringOrNull("notes"),
-			rating = (attrs.getFloatOrDefault("ratingTwenty", 0f) / 20f).coerceIn(0f, 1f),
+			rating = if (attrs.isNull("ratingTwenty")) {
+				0f
+			} else {
+				(attrs.getFloatOrDefault("ratingTwenty", 0f) / 20f).coerceIn(0f, 1f)
+			},
 		)
 		db.getScrobblingDao().upsert(entity)
 	}
