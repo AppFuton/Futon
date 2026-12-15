@@ -27,6 +27,7 @@ import io.github.landwarderer.futon.scrobbling.common.domain.model.ScrobblerMang
 import io.github.landwarderer.futon.scrobbling.common.domain.model.ScrobblerService
 import io.github.landwarderer.futon.scrobbling.common.domain.model.ScrobblerUser
 import io.github.landwarderer.futon.scrobbling.kitsu.data.KitsuInterceptor.Companion.VND_JSON
+import kotlin.math.roundToInt
 
 private const val BASE_WEB_URL = "https://kitsu.app"
 
@@ -188,7 +189,7 @@ class KitsuRepository(
 				put("status", status)
 				put(
 					"ratingTwenty",
-					if (rating > 0f) (rating * 20).toInt().coerceIn(2, 20) else JSONObject.NULL,
+					if (rating > 0f) (rating * 20).roundToInt().coerceIn(2, 20) else JSONObject.NULL,
 				)
 				put("notes", comment)
 			}
@@ -234,11 +235,7 @@ class KitsuRepository(
 			status = attrs.getString("status"),
 			chapter = attrs.getIntOrDefault("progress", 0),
 			comment = attrs.getStringOrNull("notes"),
-			rating = if (attrs.isNull("ratingTwenty")) {
-				0f
-			} else {
-				(attrs.getFloatOrDefault("ratingTwenty", 0f) / 20f).coerceIn(0f, 1f)
-			},
+			rating = (attrs.getFloatOrDefault("ratingTwenty", 0f) / 20f).coerceIn(0f, 1f),
 		)
 		db.getScrobblingDao().upsert(entity)
 	}

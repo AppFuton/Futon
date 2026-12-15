@@ -40,6 +40,7 @@ class ScrobblingInfoSheet :
 
 	private val viewModel by activityViewModels<DetailsViewModel>()
 	private var scrobblerIndex: Int = -1
+	private var isBindingSpinner = false
 
 	private var menu: PopupMenu? = null
 
@@ -88,6 +89,10 @@ class ScrobblingInfoSheet :
 
 
 	override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+		if (isBindingSpinner) {
+			isBindingSpinner = false
+			return
+		}
 		val selectedStatus = ScrobblingStatus.entries.getOrNull(position)
 		val currentStatus = viewModel.scrobblingInfo.value.getOrNull(scrobblerIndex)?.status
 		if (selectedStatus == currentStatus) {
@@ -146,7 +151,11 @@ class ScrobblingInfoSheet :
 		binding.ratingBar.rating = scrobbling.rating * binding.ratingBar.numStars
 		binding.buttonClearRating.isVisible = scrobbling.rating > 0f
 		binding.textViewDescription.text = scrobbling.description?.sanitize()
-		binding.spinnerStatus.setSelection(scrobbling.status?.ordinal ?: -1)
+		val targetSelection = scrobbling.status?.ordinal ?: -1
+		if (binding.spinnerStatus.selectedItemPosition != targetSelection) {
+			isBindingSpinner = true
+		}
+		binding.spinnerStatus.setSelection(targetSelection)
 		binding.imageViewLogo.contentDescription = getString(scrobbling.scrobbler.titleResId)
 		binding.imageViewLogo.setImageResource(scrobbling.scrobbler.iconResId)
 		binding.imageViewCover.setImageAsync(scrobbling.coverUrl)
