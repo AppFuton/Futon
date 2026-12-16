@@ -40,7 +40,7 @@ class ScrobblingInfoSheet :
 
 	private val viewModel by activityViewModels<DetailsViewModel>()
 	private var scrobblerIndex: Int = -1
-	private var isBindingSpinner = false
+	private var ignoreNextSelection = false
 
 	private var menu: PopupMenu? = null
 
@@ -89,8 +89,8 @@ class ScrobblingInfoSheet :
 
 
 	override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-		if (isBindingSpinner) {
-			isBindingSpinner = false
+		if (ignoreNextSelection) {
+			ignoreNextSelection = false
 			return
 		}
 		val selectedStatus = ScrobblingStatus.entries.getOrNull(position)
@@ -113,7 +113,7 @@ class ScrobblingInfoSheet :
 			viewModel.updateScrobbling(
 				index = scrobblerIndex,
 				rating = rating / ratingBar.numStars,
-				status = ScrobblingStatus.entries.getOrNull(requireViewBinding().spinnerStatus.selectedItemPosition),
+				status = viewModel.scrobblingInfo.value.getOrNull(scrobblerIndex)?.status,
 			)
 		}
 	}
@@ -127,9 +127,7 @@ class ScrobblingInfoSheet :
 				viewModel.updateScrobbling(
 					index = scrobblerIndex,
 					rating = 0f,
-					status = ScrobblingStatus.entries.getOrNull(
-						requireViewBinding().spinnerStatus.selectedItemPosition,
-					),
+					status = viewModel.scrobblingInfo.value.getOrNull(scrobblerIndex)?.status,
 				)
 			}
 			R.id.imageView_cover -> router.openImage(
@@ -152,8 +150,11 @@ class ScrobblingInfoSheet :
 		binding.buttonClearRating.isVisible = scrobbling.rating > 0f
 		binding.textViewDescription.text = scrobbling.description?.sanitize()
 		val targetSelection = scrobbling.status?.ordinal ?: -1
-		if (binding.spinnerStatus.selectedItemPosition != targetSelection) {
-			isBindingSpinner = true
+		val currentPosition = binding.spinnerStatus.selectedItemPosition
+		if (currentPosition == AdapterView.INVALID_POSITION ||
+			(targetSelection >= 0 && currentPosition != targetSelection)
+		) {
+			ignoreNextSelection = true
 		}
 		binding.spinnerStatus.setSelection(targetSelection)
 		binding.imageViewLogo.contentDescription = getString(scrobbling.scrobbler.titleResId)
