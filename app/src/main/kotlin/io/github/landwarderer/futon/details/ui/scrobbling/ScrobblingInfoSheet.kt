@@ -40,7 +40,7 @@ class ScrobblingInfoSheet :
 
 	private val viewModel by activityViewModels<DetailsViewModel>()
 	private var scrobblerIndex: Int = -1
-	private var ignoreNextSelection = false
+	private var boundStatusPosition = AdapterView.INVALID_POSITION
 
 	private var menu: PopupMenu? = null
 
@@ -89,15 +89,13 @@ class ScrobblingInfoSheet :
 
 
 	override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-		if (ignoreNextSelection) {
-			ignoreNextSelection = false
+		// Selection events at the position set by onScrobblingInfoChanged are echoes of the binding,
+		// including the initial one fired on first layout, so only a different position is a user pick
+		if (position == boundStatusPosition) {
 			return
 		}
+		boundStatusPosition = position
 		val selectedStatus = ScrobblingStatus.entries.getOrNull(position)
-		val currentStatus = viewModel.scrobblingInfo.value.getOrNull(scrobblerIndex)?.status
-		if (selectedStatus == currentStatus) {
-			return
-		}
 		viewModel.updateScrobbling(
 			index = scrobblerIndex,
 			rating = requireViewBinding().ratingBar.rating / requireViewBinding().ratingBar.numStars,
@@ -149,14 +147,9 @@ class ScrobblingInfoSheet :
 		binding.ratingBar.rating = scrobbling.rating * binding.ratingBar.numStars
 		binding.buttonClearRating.isVisible = scrobbling.rating > 0f
 		binding.textViewDescription.text = scrobbling.description?.sanitize()
-		val targetSelection = scrobbling.status?.ordinal ?: -1
-		val currentPosition = binding.spinnerStatus.selectedItemPosition
-		if (currentPosition == AdapterView.INVALID_POSITION ||
-			(targetSelection >= 0 && currentPosition != targetSelection)
-		) {
-			ignoreNextSelection = true
-		}
-		binding.spinnerStatus.setSelection(targetSelection)
+		// Spinner cannot show "no status": leave it where it is for an entry without one
+		scrobbling.status?.let { binding.spinnerStatus.setSelection(it.ordinal) }
+		boundStatusPosition = binding.spinnerStatus.selectedItemPosition
 		binding.imageViewLogo.contentDescription = getString(scrobbling.scrobbler.titleResId)
 		binding.imageViewLogo.setImageResource(scrobbling.scrobbler.iconResId)
 		binding.imageViewCover.setImageAsync(scrobbling.coverUrl)
