@@ -45,6 +45,7 @@ import io.github.landwarderer.futon.core.util.ext.printStackTraceDebug
 import io.github.landwarderer.futon.core.util.ext.setDefaultValueCompat
 import io.github.landwarderer.futon.core.util.ext.sortedWithSafe
 import io.github.landwarderer.futon.core.util.ext.toList
+import io.github.landwarderer.futon.favourites.domain.FavouritesViewMode
 import io.github.landwarderer.futon.history.domain.HistoryViewMode
 import io.github.landwarderer.futon.settings.protect.ProtectSetupActivity
 import io.github.landwarderer.futon.settings.utils.ActivityListPreference
@@ -132,6 +133,7 @@ class AppearanceSettingsFragment :
         updateCustomThemeSummaries()
         bindNavSummary()
         bindHistorySummary()
+        bindFavouritesSummary()
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -143,6 +145,7 @@ class AppearanceSettingsFragment :
         super.onResume()
         findPreference<NewBadgePreference>("nav_bar")?.refresh()
         findPreference<NewBadgePreference>("history_views")?.refresh()
+        findPreference<NewBadgePreference>(KEY_FAVOURITES_VIEWS)?.refresh()
     }
 
     override fun onDestroyView() {
@@ -181,6 +184,8 @@ class AppearanceSettingsFragment :
             }
 
             AppSettings.KEY_HISTORY_VIEW_MODE -> bindHistorySummary()
+
+            AppSettings.KEY_FAVOURITES_VIEW_MODE -> bindFavouritesSummary()
 
             AppSettings.KEY_APP_PASSWORD -> {
                 findPreference<TwoStatePreference>(AppSettings.KEY_PROTECT_APP)
@@ -353,11 +358,21 @@ class AppearanceSettingsFragment :
         )
     }
 
+    private fun bindFavouritesSummary() {
+        findPreference<Preference>(KEY_FAVOURITES_VIEWS)?.summary = getString(
+            when (settings.favouritesViewMode) {
+                FavouritesViewMode.TABS -> R.string.favourites_view_tabs
+                FavouritesViewMode.GRID -> R.string.favourites_view_grid
+            },
+        )
+    }
+
     private companion object {
         const val KEY_CUSTOM_THEMES_MANAGEMENT = "custom_themes_management"
         const val KEY_CUSTOM_THEME_IMPORT = "custom_theme_import"
         const val KEY_CUSTOM_THEME_DELETE = "custom_theme_delete"
         const val KEY_NAV_BAR = "nav_bar"
         const val KEY_HISTORY_VIEWS = "history_views"
+        const val KEY_FAVOURITES_VIEWS = "favourites_views"
     }
 }

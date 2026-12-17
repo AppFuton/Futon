@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tiles of stacked covers with a title under each, like the Grid view. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="60dp"
+	android:height="80dp"
+	android:viewportWidth="60"
+	android:viewportHeight="80">
+	<path android:fillAlpha="0.4" android:fillColor="#FFFFFFFF" android:pathData="M10,6h16v22h-16zM40,6h16v22h-16zM10,44h16v22h-16zM40,44h16v22h-16z" />
+	<path android:fillColor="#FFFFFFFF" android:pathData="M6,9h16v22h-16zM36,9h16v22h-16zM6,47h16v22h-16zM36,47h16v22h-16z" />
+	<path android:fillAlpha="0.6" android:fillColor="#FFFFFFFF" android:pathData="M6,34h20v3h-20zM36,34h18v3h-18zM6,72h16v3h-16zM36,72h20v3h-20z" />
+</vector>

@@ -8,7 +8,7 @@
         android:icon="@drawable/ic_appearance"
         android:key="appearance"
         app:badgePosition="inlineTitle"
-        app:dependentKeys="nav_bar,history_views"
+        app:dependentKeys="nav_bar,history_views,favourites_views"
         android:title="@string/appearance" />
 
     <PreferenceScreen

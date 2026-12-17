@@ -143,6 +143,12 @@
             app:badgePosition="inlineTitle"
             android:title="@string/history" />
 
+        <io.github.landwarderer.futon.settings.utils.NewBadgePreference
+            android:fragment="io.github.landwarderer.futon.settings.favourites.FavouritesSettingsFragment"
+            android:key="favourites_views"
+            app:badgePosition="inlineTitle"
+            android:title="@string/favourites" />
+
         <SwitchPreferenceCompat
             android:defaultValue="false"
             android:key="exit_confirm"

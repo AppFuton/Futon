@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/favourites">
+
+    <PreferenceCategory android:title="@string/favourites_view">
+
+        <io.github.landwarderer.futon.settings.favourites.FavouritesViewPreference
+            android:defaultValue="TABS"
+            android:key="favourites_view_mode"
+            android:title="@string/favourites_view" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>
