@@ -764,6 +764,7 @@
     <string name="no_alternatives_found">No alternatives found for \"%s\"</string>
     <string name="manga_fix_prompt">This function will find alternative sources for the selected manga. The task will take some time and will proceed in the background</string>
     <string name="content_type_novel">Novel</string>
+    <string name="content_type_book">Book</string>
     <string name="content_type_manhua">Manhua</string>
     <string name="content_type_manhwa">Manhwa</string>
     <string name="recently_added">Recently added</string>
