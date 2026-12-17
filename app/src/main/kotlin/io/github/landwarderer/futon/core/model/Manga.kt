@@ -148,7 +148,8 @@ val MangaSource.isNovelSource: Boolean
 	get() = when (val s = unwrap()) {
 		LocalNovelSource -> true
 		is io.github.landwarderer.futon.novel.data.source.NovelParserSource -> true
-		is org.koitharu.kotatsu.parsers.model.ParserMangaSource -> s.contentType == org.koitharu.kotatsu.parsers.model.ContentType.NOVEL
+		is org.koitharu.kotatsu.parsers.model.ParserMangaSource -> s.contentType == org.koitharu.kotatsu.parsers.model.ContentType.NOVEL ||
+			s.contentType == org.koitharu.kotatsu.parsers.model.ContentType.BOOK
 		is io.github.landwarderer.futon.mihon.model.MihonMangaSource -> s.contentType == io.github.landwarderer.futon.mihon.parsers.model.ContentType.NOVEL
 		else -> io.github.landwarderer.futon.novel.data.source.NovelParserSource.fromName(s.name) != null
 	}

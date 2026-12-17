@@ -22,6 +22,7 @@ data class KotatsuParserSource(
         org.koitharu.kotatsu.parsers.model.ContentType.IMAGE_SET -> ContentType.IMAGE_SET
         org.koitharu.kotatsu.parsers.model.ContentType.ARTIST_CG -> ContentType.ARTIST_CG
         org.koitharu.kotatsu.parsers.model.ContentType.GAME_CG -> ContentType.GAME_CG
+        org.koitharu.kotatsu.parsers.model.ContentType.BOOK -> ContentType.NOVEL
     }
     val isBroken: Boolean get() = mangaSource.isBroken
 }
