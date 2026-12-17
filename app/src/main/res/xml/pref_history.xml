@@ -7,7 +7,7 @@
     <PreferenceCategory android:title="@string/history_view">
 
         <io.github.landwarderer.futon.settings.history.HistoryViewPreference
-            android:defaultValue="RECENT"
+            android:defaultValue="LIST"
             android:key="history_view_mode"
             android:title="@string/history_view" />
 
