@@ -10,6 +10,7 @@ import android.widget.RatingBar
 import android.widget.Toast
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.text.method.LinkMovementMethodCompat
+import androidx.core.view.isVisible
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.activityViewModels
@@ -39,6 +40,7 @@ class ScrobblingInfoSheet :
 
 	private val viewModel by activityViewModels<DetailsViewModel>()
 	private var scrobblerIndex: Int = -1
+	private var boundStatusPosition = AdapterView.INVALID_POSITION
 
 	private var menu: PopupMenu? = null
 
@@ -62,6 +64,7 @@ class ScrobblingInfoSheet :
 		binding.spinnerStatus.onItemSelectedListener = this
 		binding.ratingBar.onRatingBarChangeListener = this
 		binding.buttonMenu.setOnClickListener(this)
+		binding.buttonClearRating.setOnClickListener(this)
 		binding.imageViewCover.setOnClickListener(this)
 		binding.textViewDescription.movementMethod = LinkMovementMethodCompat.getInstance()
 
@@ -86,10 +89,17 @@ class ScrobblingInfoSheet :
 
 
 	override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+		// Selection events at the position set by onScrobblingInfoChanged are echoes of the binding,
+		// including the initial one fired on first layout, so only a different position is a user pick
+		if (position == boundStatusPosition) {
+			return
+		}
+		boundStatusPosition = position
+		val selectedStatus = ScrobblingStatus.entries.getOrNull(position)
 		viewModel.updateScrobbling(
 			index = scrobblerIndex,
 			rating = requireViewBinding().ratingBar.rating / requireViewBinding().ratingBar.numStars,
-			status = ScrobblingStatus.entries.getOrNull(position),
+			status = selectedStatus,
 		)
 	}
 
@@ -97,10 +107,11 @@ class ScrobblingInfoSheet :
 
 	override fun onRatingChanged(ratingBar: RatingBar, rating: Float, fromUser: Boolean) {
 		if (fromUser) {
+			viewBinding?.buttonClearRating?.isVisible = rating > 0f
 			viewModel.updateScrobbling(
 				index = scrobblerIndex,
 				rating = rating / ratingBar.numStars,
-				status = ScrobblingStatus.entries.getOrNull(requireViewBinding().spinnerStatus.selectedItemPosition),
+				status = viewModel.scrobblingInfo.value.getOrNull(scrobblerIndex)?.status,
 			)
 		}
 	}
@@ -108,6 +119,15 @@ class ScrobblingInfoSheet :
 	override fun onClick(v: View) {
 		when (v.id) {
 			R.id.button_menu -> menu?.show()
+			R.id.button_clear_rating -> {
+				requireViewBinding().ratingBar.rating = 0f
+				requireViewBinding().buttonClearRating.isVisible = false
+				viewModel.updateScrobbling(
+					index = scrobblerIndex,
+					rating = 0f,
+					status = viewModel.scrobblingInfo.value.getOrNull(scrobblerIndex)?.status,
+				)
+			}
 			R.id.imageView_cover -> router.openImage(
 				url = viewModel.scrobblingInfo.value.getOrNull(scrobblerIndex)?.coverUrl ?: return,
 				source = null,
@@ -125,8 +145,11 @@ class ScrobblingInfoSheet :
 		val binding = viewBinding ?: return
 		binding.textViewTitle.text = scrobbling.title
 		binding.ratingBar.rating = scrobbling.rating * binding.ratingBar.numStars
+		binding.buttonClearRating.isVisible = scrobbling.rating > 0f
 		binding.textViewDescription.text = scrobbling.description?.sanitize()
-		binding.spinnerStatus.setSelection(scrobbling.status?.ordinal ?: -1)
+		// Spinner cannot show "no status": leave it where it is for an entry without one
+		scrobbling.status?.let { binding.spinnerStatus.setSelection(it.ordinal) }
+		boundStatusPosition = binding.spinnerStatus.selectedItemPosition
 		binding.imageViewLogo.contentDescription = getString(scrobbling.scrobbler.titleResId)
 		binding.imageViewLogo.setImageResource(scrobbling.scrobbler.iconResId)
 		binding.imageViewCover.setImageAsync(scrobbling.coverUrl)

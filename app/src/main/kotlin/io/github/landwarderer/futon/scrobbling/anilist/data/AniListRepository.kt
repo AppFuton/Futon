@@ -171,7 +171,7 @@ class AniListRepository @Inject constructor(
 	}
 
 	override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {
-		val scoreRaw = (rating * 100f).roundToInt()
+		val scoreRaw = (rating * 100f).roundToInt().coerceIn(0, 100)
 		val statusString = status?.let { ", status: $it" }.orEmpty()
 		val notesString = comment?.let { ", notes: ${JSONObject.quote(it)}" }.orEmpty()
 		val response = doRequest(

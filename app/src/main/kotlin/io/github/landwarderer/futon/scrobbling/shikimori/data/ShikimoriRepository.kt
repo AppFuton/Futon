@@ -26,6 +26,7 @@ import io.github.landwarderer.futon.scrobbling.common.domain.model.ScrobblerType
 import io.github.landwarderer.futon.scrobbling.common.domain.model.ScrobblerUser
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToInt
 
 private const val DOMAIN = "shikimori.one"
 private const val REDIRECT_URI = "futon://shikimori-auth"
@@ -153,7 +154,7 @@ class ShikimoriRepository @Inject constructor(
 		payload.put(
 			"user_rate",
 			JSONObject().apply {
-				put("score", rating.toString())
+				put("score", rating.roundToInt().coerceIn(0, 10))
 				if (comment != null) {
 					put("text", comment)
 				}

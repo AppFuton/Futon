@@ -27,6 +27,7 @@ import io.github.landwarderer.futon.scrobbling.common.domain.model.ScrobblerMang
 import io.github.landwarderer.futon.scrobbling.common.domain.model.ScrobblerService
 import io.github.landwarderer.futon.scrobbling.common.domain.model.ScrobblerUser
 import io.github.landwarderer.futon.scrobbling.kitsu.data.KitsuInterceptor.Companion.VND_JSON
+import kotlin.math.roundToInt
 
 private const val BASE_WEB_URL = "https://kitsu.app"
 
@@ -186,7 +187,10 @@ class KitsuRepository(
 			put("id", rateId)
 			putJO("attributes") {
 				put("status", status)
-				put("ratingTwenty", (rating * 20).toInt().coerceIn(2, 20))
+				put(
+					"ratingTwenty",
+					if (rating > 0f) (rating * 20).roundToInt().coerceIn(2, 20) else JSONObject.NULL,
+				)
 				put("notes", comment)
 			}
 		}
