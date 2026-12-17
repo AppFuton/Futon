@@ -21,7 +21,7 @@ class HistoryViewPreference @JvmOverloads constructor(
 	attrs: AttributeSet? = null,
 ) : Preference(context, attrs) {
 
-	var value: HistoryViewMode = HistoryViewMode.RECENT
+	var value: HistoryViewMode = HistoryViewMode.LIST
 		private set
 
 	init {
@@ -30,8 +30,8 @@ class HistoryViewPreference @JvmOverloads constructor(
 	}
 
 	override fun onSetInitialValue(defaultValue: Any?) {
-		val name = getPersistedString(defaultValue as? String ?: HistoryViewMode.RECENT.name)
-		value = HistoryViewMode.entries.find { it.name == name } ?: HistoryViewMode.RECENT
+		val name = getPersistedString(defaultValue as? String ?: HistoryViewMode.LIST.name)
+		value = HistoryViewMode.entries.find { it.name == name } ?: HistoryViewMode.LIST
 	}
 
 	override fun onBindViewHolder(holder: PreferenceViewHolder) {
@@ -75,7 +75,7 @@ class HistoryViewPreference @JvmOverloads constructor(
 
 	private companion object {
 
-		/** Recent first, as the default. */
+		/** Order of the cards in the picker; the default view is List. */
 		val ORDER = listOf(
 			HistoryViewMode.RECENT,
 			HistoryViewMode.CALENDAR,

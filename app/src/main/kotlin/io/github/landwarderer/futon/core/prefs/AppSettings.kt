@@ -649,7 +649,7 @@ class AppSettings internal constructor(
 		get() = prefs.getBoolean(KEY_DOCK_BESIDE_RIGHT, false)
 
 	var historyViewMode: HistoryViewMode
-		get() = prefs.getEnumValue(KEY_HISTORY_VIEW_MODE, HistoryViewMode.RECENT)
+		get() = prefs.getEnumValue(KEY_HISTORY_VIEW_MODE, HistoryViewMode.LIST)
 		set(value) = prefs.edit { putEnumValue(KEY_HISTORY_VIEW_MODE, value) }
 
 	val historyWheelStyle: HistoryWheelStyle
