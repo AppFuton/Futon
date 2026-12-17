@@ -17,9 +17,12 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.github.landwarderer.futon.R
 import io.github.landwarderer.futon.core.nav.router
 import io.github.landwarderer.futon.core.ui.BaseFragment
+import io.github.landwarderer.futon.core.ui.BaseListAdapter
+import io.github.landwarderer.futon.core.ui.list.OnListItemClickListener
 import io.github.landwarderer.futon.core.ui.util.ActionModeListener
 import io.github.landwarderer.futon.core.ui.util.RecyclerViewOwner
 import io.github.landwarderer.futon.core.ui.util.ReversibleActionObserver
+import io.github.landwarderer.futon.core.ui.util.SpanSizeResolver
 import io.github.landwarderer.futon.core.util.ext.addMenuProvider
 import io.github.landwarderer.futon.core.util.ext.findCurrentPagerFragment
 import io.github.landwarderer.futon.core.util.ext.observe
@@ -29,18 +32,27 @@ import io.github.landwarderer.futon.core.util.ext.setTabsEnabled
 import io.github.landwarderer.futon.core.util.ext.setTextAndVisible
 import io.github.landwarderer.futon.databinding.FragmentFavouritesContainerBinding
 import io.github.landwarderer.futon.databinding.ItemEmptyStateBinding
+import io.github.landwarderer.futon.favourites.domain.FavouritesViewMode
+import io.github.landwarderer.futon.list.ui.adapter.ListItemType
+import io.github.landwarderer.futon.list.ui.adapter.TypedListSpacingDecoration
+import io.github.landwarderer.futon.list.ui.model.ListModel
 
 @AndroidEntryPoint
 class FavouritesContainerFragment : BaseFragment<FragmentFavouritesContainerBinding>(),
 	ActionModeListener,
 	RecyclerViewOwner,
 	ViewStub.OnInflateListener,
-	View.OnClickListener {
+	View.OnClickListener,
+	OnListItemClickListener<FavouriteCategoryTileModel> {
 
 	private val viewModel: FavouritesContainerViewModel by viewModels()
 
 	override val recyclerView: RecyclerView?
-		get() = (findCurrentFragment() as? RecyclerViewOwner)?.recyclerView
+		get() = if (viewModel.viewMode.value == FavouritesViewMode.GRID) {
+			viewBinding?.recyclerViewGrid
+		} else {
+			(findCurrentFragment() as? RecyclerViewOwner)?.recyclerView
+		}
 
 	override fun onCreateViewBinding(
 		inflater: LayoutInflater,
@@ -58,10 +70,19 @@ class FavouritesContainerFragment : BaseFragment<FragmentFavouritesContainerBind
 			binding.pager,
 			FavouritesTabConfigurationStrategy(pagerAdapter, viewModel, router),
 		).attach()
+		val gridAdapter = BaseListAdapter<ListModel>()
+			.addDelegate(ListItemType.CATEGORY_GRID, favouriteCategoryTileAD(this))
+		with(binding.recyclerViewGrid) {
+			adapter = gridAdapter
+			SpanSizeResolver(this, resources.getDimensionPixelSize(R.dimen.preferred_grid_width)).attach()
+			addItemDecoration(TypedListSpacingDecoration(context, false))
+		}
 		binding.stubEmpty.setOnInflateListener(this)
 		actionModeDelegate.addListener(this)
 		viewModel.categories.observe(viewLifecycleOwner, pagerAdapter)
-		viewModel.isEmpty.observe(viewLifecycleOwner, ::onEmptyStateChanged)
+		viewModel.gridItems.observe(viewLifecycleOwner, gridAdapter)
+		viewModel.isEmpty.observe(viewLifecycleOwner) { updateContentVisibility() }
+		viewModel.viewMode.observe(viewLifecycleOwner) { updateContentVisibility() }
 		addMenuProvider(FavouritesContainerMenuProvider(router))
 		viewModel.onActionDone.observeEvent(viewLifecycleOwner, ReversibleActionObserver(binding.pager))
 	}
@@ -102,10 +123,22 @@ class FavouritesContainerFragment : BaseFragment<FragmentFavouritesContainerBind
 		}
 	}
 
-	private fun onEmptyStateChanged(isEmpty: Boolean) {
+	override fun onItemClick(item: FavouriteCategoryTileModel, view: View) {
+		val category = item.category
+		if (category == null) {
+			router.openFavorites()
+		} else {
+			router.openFavorites(category)
+		}
+	}
+
+	private fun updateContentVisibility() {
+		val isEmpty = viewModel.isEmpty.value
+		val isGrid = viewModel.viewMode.value == FavouritesViewMode.GRID
 		viewBinding?.run {
-			pager.isGone = isEmpty
-			tabs.isGone = isEmpty
+			pager.isGone = isEmpty || isGrid
+			tabs.isGone = isEmpty || isGrid
+			recyclerViewGrid.isVisible = !isEmpty && isGrid
 			stubEmpty.isVisible = isEmpty
 		}
 	}

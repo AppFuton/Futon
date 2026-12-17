@@ -1174,6 +1174,11 @@
     <string name="history_view_shelf_summary">Spines on a shelf</string>
     <string name="history_view_wheel_summary">Turn through spines</string>
     <string name="history_view_list_summary">The plain list</string>
+    <string name="favourites_view">View</string>
+    <string name="favourites_view_tabs">Tabs</string>
+    <string name="favourites_view_tabs_summary">Swipe between categories</string>
+    <string name="favourites_view_grid">Grid</string>
+    <string name="favourites_view_grid_summary">A tile per category</string>
     <string name="history_wheel_style">Wheel style</string>
     <string name="navigation_bar">Navigation bar</string>
     <string name="navigation_bar_style">Style</string>

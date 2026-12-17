@@ -21,6 +21,7 @@ import io.github.landwarderer.futon.settings.StorageAndNetworkSettingsFragment
 import io.github.landwarderer.futon.settings.SuggestionsSettingsFragment
 import io.github.landwarderer.futon.settings.about.AboutSettingsFragment
 import io.github.landwarderer.futon.settings.discord.DiscordSettingsFragment
+import io.github.landwarderer.futon.settings.favourites.FavouritesSettingsFragment
 import io.github.landwarderer.futon.settings.history.HistorySettingsFragment
 import io.github.landwarderer.futon.settings.nav.NavBarSettingsFragment
 import io.github.landwarderer.futon.settings.sources.SourcesSettingsFragment
@@ -50,6 +51,12 @@ class SettingsSearchHelper @Inject constructor(
             R.xml.pref_history,
             listOf(context.getString(R.string.appearance)),
             HistorySettingsFragment::class.java,
+        )
+        preferenceManager.inflateTo(
+            result,
+            R.xml.pref_favourites,
+            listOf(context.getString(R.string.appearance)),
+            FavouritesSettingsFragment::class.java,
         )
         preferenceManager.inflateTo(result, R.xml.pref_sources, emptyList(), SourcesSettingsFragment::class.java)
         preferenceManager.inflateTo(result, R.xml.pref_reader, emptyList(), ReaderSettingsFragment::class.java)

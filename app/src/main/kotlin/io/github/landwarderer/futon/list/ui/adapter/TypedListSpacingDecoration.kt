@@ -71,7 +71,9 @@ class TypedListSpacingDecoration(
 			null,
 				-> outRect.set(0)
 
-			ListItemType.CHAPTER_GRID -> outRect.set(spacingSmall)
+			ListItemType.CHAPTER_GRID,
+			ListItemType.CATEGORY_GRID,
+				-> outRect.set(spacingSmall)
 
 			ListItemType.TIP -> outRect.set(0) // TODO
 		}

@@ -21,6 +21,18 @@
 		android:layout_height="match_parent"
 		tools:visibility="gone" />
 
+	<androidx.recyclerview.widget.RecyclerView
+		android:id="@+id/recyclerView_grid"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent"
+		android:clipToPadding="false"
+		android:padding="@dimen/grid_spacing_outer"
+		android:scrollbars="vertical"
+		android:visibility="gone"
+		app:layoutManager="androidx.recyclerview.widget.GridLayoutManager"
+		app:spanCount="3"
+		tools:listitem="@layout/item_favourite_category_tile" />
+
 	<ViewStub
 		android:id="@+id/stub_empty"
 		android:layout_width="match_parent"

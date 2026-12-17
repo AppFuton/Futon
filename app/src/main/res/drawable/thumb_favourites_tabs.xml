@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A row of category tabs over one category's covers, like the Tabs view. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="60dp"
+	android:height="80dp"
+	android:viewportWidth="60"
+	android:viewportHeight="80">
+	<path android:fillColor="#FFFFFFFF" android:pathData="M3,6h16v4h-16z" />
+	<path android:fillAlpha="0.4" android:fillColor="#FFFFFFFF" android:pathData="M23,6h14v4h-14zM41,6h16v4h-16z" />
+	<path android:fillColor="#FFFFFFFF" android:pathData="M3,12h16v1.5h-16z" />
+	<path android:fillAlpha="0.8" android:fillColor="#FFFFFFFF" android:pathData="M3,18h16v22h-16zM22,18h16v22h-16zM41,18h16v22h-16zM3,46h16v22h-16zM22,46h16v22h-16zM41,46h16v22h-16z" />
+</vector>
