@@ -3,6 +3,7 @@ package io.github.landwarderer.futon.history.ui.views
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -38,6 +39,7 @@ private const val TYPE_SMALL = 3
 class HistoryRecentView(
 	context: Context,
 	private val onOpen: (Manga) -> Unit,
+	private val onMenu: (View, Manga) -> Unit,
 ) : RecyclerView(context), HistoryModeView {
 
 	private sealed interface Row {
@@ -101,6 +103,10 @@ class HistoryRecentView(
 
 	private fun ItemHistoryTileBinding.bind(entry: HistoryEntry, isHero: Boolean, hasCaption: Boolean) {
 		root.setOnClickListener { onOpen(entry.manga) }
+		root.setOnLongClickListener {
+			onMenu(it, entry.manga)
+			true
+		}
 		imageViewCover.setImageAsync(entry.manga.coverUrl, entry.manga)
 		progressView.setProgress(entry.percent, false)
 		layoutCaption.isVisible = hasCaption

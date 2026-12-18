@@ -7,8 +7,10 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
 import android.util.TypedValue
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
@@ -52,6 +54,9 @@ class ClickWheelView @JvmOverloads constructor(
 		fun onWheelLatest()
 
 		fun onWheelPeek()
+
+		/** The middle button was held down. */
+		fun onWheelMenu()
 	}
 
 	var listener: Listener? = null
@@ -97,6 +102,12 @@ class ClickWheelView @JvmOverloads constructor(
 	private var travel = 0f
 	private var isTurning = false
 	private var isCenterDown = false
+	private var isLongPressed = false
+	private val longPress = Runnable {
+		isLongPressed = true
+		performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+		listener?.onWheelMenu()
+	}
 
 	init {
 		contentDescription = context.getString(R.string.history_wheel_click)
@@ -105,6 +116,12 @@ class ClickWheelView @JvmOverloads constructor(
 		addAction(R.string.history_wheel_latest) { listener?.onWheelLatest() }
 		addAction(R.string.history_wheel_peek) { listener?.onWheelPeek() }
 		addAction(R.string.history_wheel_open) { listener?.onWheelOpen() }
+		addAction(R.string.remove_from_history) { listener?.onWheelMenu() }
+	}
+
+	override fun onDetachedFromWindow() {
+		removeCallbacks(longPress)
+		super.onDetachedFromWindow()
 	}
 
 	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -155,11 +172,19 @@ class ClickWheelView @JvmOverloads constructor(
 				turned = 0f
 				travel = 0f
 				isTurning = false
+				isLongPressed = false
+				removeCallbacks(longPress)
+				if (isCenterDown) {
+					postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+				}
 				parent?.requestDisallowInterceptTouchEvent(true)
 			}
 
 			MotionEvent.ACTION_MOVE -> {
 				if (isCenterDown) {
+					if (distance > buttonRadius * CENTER_RELEASE_SLACK) {
+						removeCallbacks(longPress)
+					}
 					return true
 				}
 				var delta = angleOf(event) - lastAngle
@@ -183,10 +208,15 @@ class ClickWheelView @JvmOverloads constructor(
 				invalidate()
 			}
 
-			MotionEvent.ACTION_UP -> if (!isTurning) {
-				performClick()
-				press(event, distance)
+			MotionEvent.ACTION_UP -> {
+				removeCallbacks(longPress)
+				if (!isTurning && !isLongPressed) {
+					performClick()
+					press(event, distance)
+				}
 			}
+
+			MotionEvent.ACTION_CANCEL -> removeCallbacks(longPress)
 		}
 		return true
 	}

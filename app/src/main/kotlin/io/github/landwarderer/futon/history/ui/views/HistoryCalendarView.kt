@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.text.format.DateFormat
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
@@ -45,6 +46,7 @@ private const val TYPE_SESSION = 5
 class HistoryCalendarView(
 	context: Context,
 	private val onOpen: (Manga) -> Unit,
+	private val onMenu: (View, Manga) -> Unit,
 ) : RecyclerView(context), HistoryModeView {
 
 	private sealed interface Row {
@@ -268,6 +270,10 @@ class HistoryCalendarView(
 		private fun bindSession(binding: ItemHistorySessionBinding, read: DayRead) = with(binding) {
 			val manga = read.entry.manga
 			root.setOnClickListener { onOpen(manga) }
+			root.setOnLongClickListener {
+				onMenu(it, manga)
+				true
+			}
 			imageViewCover.setImageAsync(manga.coverUrl, manga)
 			textViewTitle.text = manga.title
 			val time = timeFormat.format(Date(read.startedAt))

@@ -2,6 +2,7 @@ package io.github.landwarderer.futon.history.ui.views
 
 import android.content.Context
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -21,6 +22,7 @@ class HistoryWheelView(
 	analyzer: SpineCropAnalyzer,
 	scope: LifecycleCoroutineScope,
 	private val onOpen: (Manga) -> Unit,
+	private val onMenu: (View, Manga) -> Unit,
 ) : LinearLayout(context), HistoryModeView, SpineArcView.Listener, ClickWheelView.Listener {
 
 	private val binding = ViewHistoryWheelBinding.inflate(LayoutInflater.from(context), this)
@@ -47,6 +49,7 @@ class HistoryWheelView(
 		spines.listener = this
 		binding.wheel.listener = this
 		binding.layoutPanel.setOnClickListener { openSelected() }
+		binding.layoutPanel.setOnLongClickListener { showSelectedMenu() }
 		applyStyle()
 	}
 
@@ -90,6 +93,21 @@ class HistoryWheelView(
 	override fun onWheelLatest() = spines.select(0)
 
 	override fun onWheelPeek() = spines.setPulledOut(!spines.isSelectedPulledOut)
+
+	override fun onSpineMenu(index: Int, anchor: View) {
+		entries.getOrNull(index)?.let { onMenu(anchor, it.manga) }
+	}
+
+	override fun onWheelMenu() {
+		showSelectedMenu()
+	}
+
+	/** Anchored to the panel, which names the title the menu is for. */
+	private fun showSelectedMenu(): Boolean {
+		val entry = entries.firstOrNull { it.manga.id == selectedId } ?: return false
+		onMenu(binding.layoutPanel, entry.manga)
+		return true
+	}
 
 	private fun applyStyle() {
 		val isClickWheel = style == HistoryWheelStyle.CLICK_WHEEL

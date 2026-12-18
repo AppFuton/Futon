@@ -73,6 +73,8 @@ class SpineArcView(
 		fun onSpinePulledOut(isPulledOut: Boolean)
 
 		fun onSpineOpen(index: Int)
+
+		fun onSpineMenu(index: Int, anchor: View)
 	}
 
 	var listener: Listener? = null
@@ -551,6 +553,7 @@ class SpineArcView(
 	private fun obtain(index: Int): SpineView {
 		val spine = pool.removeLastOrNull() ?: SpineView(context).also {
 			it.setOnClickListener(::onSpineClick)
+			it.setOnLongClickListener(::onSpineLongClick)
 			addViewInLayout(it, -1, generateDefaultLayoutParams(), true)
 		}
 		spine.visibility = View.VISIBLE
@@ -589,6 +592,15 @@ class SpineArcView(
 			autoPullOut -> listener?.onSpineOpen(index)
 			else -> setPulledOut(!isSelectedPulledOut)
 		}
+	}
+
+	private fun onSpineLongClick(view: View): Boolean {
+		if (isDragging) {
+			return false
+		}
+		val index = view.tag as? Int ?: return false
+		listener?.onSpineMenu(index, view)
+		return true
 	}
 
 	private fun dp(value: Int) = value * density
