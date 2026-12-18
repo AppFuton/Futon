@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.core.view.updatePadding
@@ -30,6 +31,7 @@ class HistoryShelfView(
 	analyzer: SpineCropAnalyzer,
 	scope: LifecycleCoroutineScope,
 	private val onOpen: (Manga) -> Unit,
+	private val onMenu: (View, Manga) -> Unit,
 ) : LinearLayout(context), HistoryModeView {
 
 	private val binding = ViewHistoryShelfBinding.inflate(LayoutInflater.from(context), this)
@@ -54,6 +56,11 @@ class HistoryShelfView(
 		}
 		binding.layoutPanel.setOnClickListener {
 			entries.firstOrNull { it.manga.id == pulledOut }?.let { onOpen(it.manga) }
+		}
+		binding.layoutPanel.setOnLongClickListener { panel ->
+			val entry = entries.firstOrNull { it.manga.id == pulledOut } ?: return@setOnLongClickListener false
+			onMenu(panel, entry.manga)
+			true
 		}
 		updatePanel()
 	}
@@ -139,12 +146,13 @@ class HistoryShelfView(
 			}
 			spine.setOnLongClickListener {
 				val current = entry ?: return@setOnLongClickListener false
+				// A pulled-out spine is pushed back in; any other offers the entry's actions.
 				if (pulledOut == current.manga.id) {
 					togglePulledOut(current)
-					true
 				} else {
-					false
+					onMenu(spine, current.manga)
 				}
+				true
 			}
 		}
 

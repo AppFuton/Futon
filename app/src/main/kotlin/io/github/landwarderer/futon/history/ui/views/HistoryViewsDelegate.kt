@@ -3,6 +3,7 @@ package io.github.landwarderer.futon.history.ui.views
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -10,6 +11,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import io.github.landwarderer.futon.R
 import io.github.landwarderer.futon.core.util.ext.observe
 import io.github.landwarderer.futon.databinding.ViewHistoryViewsBinding
 import io.github.landwarderer.futon.history.domain.HistoryViewMode
@@ -25,6 +27,7 @@ class HistoryViewsDelegate(
 	private val spineCropAnalyzer: SpineCropAnalyzer,
 	private val lifecycleOwner: LifecycleOwner,
 	private val onOpen: (Manga) -> Unit,
+	private val onRemove: (Manga) -> Unit,
 	private val appBarScrollRange: () -> Int,
 	private val onFixedViewShown: () -> Unit,
 ) {
@@ -90,10 +93,23 @@ class HistoryViewsDelegate(
 
 	private fun createModeView(mode: HistoryViewMode): View {
 		val view: View = when (mode) {
-			HistoryViewMode.RECENT -> HistoryRecentView(context, onOpen)
-			HistoryViewMode.CALENDAR -> HistoryCalendarView(context, onOpen)
-			HistoryViewMode.SHELF -> HistoryShelfView(context, spineCropAnalyzer, lifecycleOwner.lifecycleScope, onOpen)
-			HistoryViewMode.WHEEL -> HistoryWheelView(context, spineCropAnalyzer, lifecycleOwner.lifecycleScope, onOpen).also {
+			HistoryViewMode.RECENT -> HistoryRecentView(context, onOpen, ::showEntryMenu)
+			HistoryViewMode.CALENDAR -> HistoryCalendarView(context, onOpen, ::showEntryMenu)
+			HistoryViewMode.SHELF -> HistoryShelfView(
+				context,
+				spineCropAnalyzer,
+				lifecycleOwner.lifecycleScope,
+				onOpen,
+				::showEntryMenu,
+			)
+
+			HistoryViewMode.WHEEL -> HistoryWheelView(
+				context,
+				spineCropAnalyzer,
+				lifecycleOwner.lifecycleScope,
+				onOpen,
+				::showEntryMenu,
+			).also {
 				it.style = viewModel.wheelStyle.value
 			}
 			HistoryViewMode.LIST -> error("The list is hosted by the fragment")
@@ -104,6 +120,24 @@ class HistoryViewsDelegate(
 			ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
 		)
 		return view
+	}
+
+	/** The other views have no selection mode, so a long press offers an entry's actions here instead. */
+	private fun showEntryMenu(anchor: View, manga: Manga) {
+		val menu = PopupMenu(anchor.context, anchor)
+		menu.inflate(R.menu.popup_history_entry)
+		menu.setForceShowIcon(true)
+		menu.setOnMenuItemClickListener { item ->
+			when (item.itemId) {
+				R.id.action_remove -> {
+					onRemove(manga)
+					true
+				}
+
+				else -> false
+			}
+		}
+		menu.show()
 	}
 
 	private fun updateState(state: HistoryViewsState?) {

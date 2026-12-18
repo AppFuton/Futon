@@ -52,6 +52,7 @@ class HistoryListFragment : MangaListFragment() {
 			spineCropAnalyzer = spineCropAnalyzer,
 			lifecycleOwner = viewLifecycleOwner,
 			onOpen = { router.openDetails(it) },
+			onRemove = { viewModel.removeFromHistory(setOf(it.id)) },
 			appBarScrollRange = { (activity as? AppBarOwner)?.appBar?.totalScrollRange ?: 0 },
 			onFixedViewShown = {
 				(activity as? AppBarOwner)?.appBar?.setExpanded(true, true)
