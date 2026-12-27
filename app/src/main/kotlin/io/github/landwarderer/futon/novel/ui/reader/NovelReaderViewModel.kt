@@ -1,7 +1,6 @@
 package io.github.landwarderer.futon.novel.ui.reader
 
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.landwarderer.futon.core.model.parcelable.ParcelableManga
 import io.github.landwarderer.futon.core.nav.AppRouter
@@ -11,12 +10,16 @@ import io.github.landwarderer.futon.core.ui.BaseViewModel
 import io.github.landwarderer.futon.core.util.ext.MutableEventFlow
 import io.github.landwarderer.futon.core.util.ext.call
 import io.github.landwarderer.futon.core.util.ext.printStackTraceDebug
+import io.github.landwarderer.futon.core.util.ext.processLifecycleScope
 import io.github.landwarderer.futon.history.data.HistoryRepository
 import io.github.landwarderer.futon.novel.data.epub.EpubParser
 import io.github.landwarderer.futon.novel.data.pdf.PdfRendererHelper
 import io.github.landwarderer.futon.core.nav.ReaderIntent
 import io.github.landwarderer.futon.reader.ui.ReaderState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,7 +27,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
+import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 
 @HiltViewModel
@@ -72,12 +77,16 @@ class NovelReaderViewModel @Inject constructor(
 
 	private var epubParser: EpubParser? = null
 	private var pdfHelper: PdfRendererHelper? = null
+	private val saveProgressJob = AtomicReference<Job?>(null)
+	private val lastSaved = AtomicReference<Pair<Long, Int>?>(null)
+	private val pendingProgress = AtomicReference<PendingProgress?>(null)
 
 	init {
 		loadNovel()
 	}
 
 	override fun onCleared() {
+		flushPendingProgress()
 		super.onCleared()
 		pdfHelper?.close()
 		pdfHelper = null
@@ -186,6 +195,8 @@ class NovelReaderViewModel @Inject constructor(
 		val list = _chapters.value
 		if (index !in list.indices) return
 		val target = list[index]
+		saveProgressJob.getAndSet(null)?.cancel()
+		pendingProgress.set(null)
 		_currentChapterIndex.value = index
 		_currentChapter.value = target
 
@@ -268,30 +279,82 @@ class NovelReaderViewModel @Inject constructor(
 	private fun saveReadingProgress(percent: Float) {
 		val cur = _manga.value ?: return
 		val chap = _currentChapter.value ?: return
-		viewModelScope.launch(Dispatchers.IO) {
-			val chaps = _chapters.value
-			val chaptersCount = chaps.size
-			// percent here is the intra-chapter scroll (0..1).
-			// HistoryEntity.percent must be overall series progress: ppc * chapterIndex + ppc * intraScroll.
-			val chapterIndex = _currentChapterIndex.value
-			val overallPercent = if (chaptersCount > 0) {
-				val ppc = 1f / chaptersCount
-				(ppc * chapterIndex + ppc * percent).coerceIn(0f, 1f)
-			} else {
-				0f
-			}
-			historyRepository.addOrUpdate(
-				manga = cur.copy(chapters = chaps),
-				chapterId = chap.id,
-				page = chapterIndex,
-				scroll = (percent * 100).toInt(),
-				percent = overallPercent,
-				force = false,
-			)
+		val scroll = (percent * 100).toInt()
+		if (lastSaved.get() == (chap.id to scroll)) {
+			saveProgressJob.getAndSet(null)?.cancel()
+			pendingProgress.set(null)
+			return
 		}
+		val snapshot = PendingProgress(
+			manga = cur,
+			chapter = chap,
+			chapters = _chapters.value,
+			pageIndex = _currentChapterIndex.value,
+			scroll = scroll,
+			percent = percent,
+		)
+		pendingProgress.set(snapshot)
+		saveProgressJob.getAndSet(null)?.cancel()
+		val job = launchJob(Dispatchers.IO) {
+			delay(PROGRESS_SAVE_DELAY_MS)
+			persistReadingProgress(snapshot)
+		}
+		saveProgressJob.getAndSet(job)?.cancel()
+	}
+
+	private fun flushPendingProgress() {
+		saveProgressJob.getAndSet(null)?.cancel()
+		val snapshot = pendingProgress.getAndSet(null) ?: return
+		if (lastSaved.get() == (snapshot.chapter.id to snapshot.scroll)) {
+			return
+		}
+		processLifecycleScope.launch(Dispatchers.IO) {
+			runCatchingCancellable {
+				withContext(NonCancellable) {
+					persistReadingProgress(snapshot)
+				}
+			}.onFailure {
+				it.printStackTraceDebug("NovelReaderViewModel::flushPendingProgress")
+			}
+		}
+	}
+
+	private suspend fun persistReadingProgress(snapshot: PendingProgress) {
+		val chaptersCount = snapshot.chapters.size
+		// percent here is the intra-chapter scroll (0..1).
+		// HistoryEntity.percent must be overall series progress: ppc * chapterIndex + ppc * intraScroll.
+		val overallPercent = if (chaptersCount > 0) {
+			val ppc = 1f / chaptersCount
+			(ppc * snapshot.pageIndex + ppc * snapshot.percent).coerceIn(0f, 1f)
+		} else {
+			0f
+		}
+		historyRepository.addOrUpdate(
+			manga = snapshot.manga.copy(chapters = snapshot.chapters),
+			chapterId = snapshot.chapter.id,
+			page = snapshot.pageIndex,
+			scroll = snapshot.scroll,
+			percent = overallPercent,
+			force = false,
+		)
+		lastSaved.set(snapshot.chapter.id to snapshot.scroll)
+		pendingProgress.compareAndSet(snapshot, null)
 	}
 
 	fun getPdfHelper(): PdfRendererHelper? = pdfHelper
 
 	fun getEpubParser(): EpubParser? = epubParser
+
+	private data class PendingProgress(
+		val manga: Manga,
+		val chapter: MangaChapter,
+		val chapters: List<MangaChapter>,
+		val pageIndex: Int,
+		val scroll: Int,
+		val percent: Float,
+	)
+
+	private companion object {
+		const val PROGRESS_SAVE_DELAY_MS = 500L
+	}
 }
