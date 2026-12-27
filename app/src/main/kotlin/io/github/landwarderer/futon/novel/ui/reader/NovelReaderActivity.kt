@@ -3,8 +3,10 @@ package io.github.landwarderer.futon.novel.ui.reader
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.viewModels
@@ -73,7 +75,12 @@ class NovelReaderActivity :
 	}
 
 	override fun onDestroy() {
-		viewBinding.webView.destroy()
+		with(viewBinding.webView) {
+			stopLoading()
+			removeJavascriptInterface("AndroidNovelBridge")
+			(parent as? ViewGroup)?.removeView(this)
+			destroy()
+		}
 		super.onDestroy()
 	}
 
@@ -92,7 +99,8 @@ class NovelReaderActivity :
 	private fun setupWebView() {
 		with(viewBinding.webView.settings) {
 			javaScriptEnabled = true
-			domStorageEnabled = true
+			domStorageEnabled = false
+			cacheMode = WebSettings.LOAD_NO_CACHE
 			allowFileAccess = true
 			loadWithOverviewMode = true
 			useWideViewPort = true
