@@ -33,7 +33,6 @@ import io.github.landwarderer.futon.core.util.FileSize
 import io.github.landwarderer.futon.core.util.MimeTypes
 import io.github.landwarderer.futon.core.util.ext.URI_SCHEME_ZIP
 import io.github.landwarderer.futon.core.util.ext.cancelChildrenAndJoin
-import io.github.landwarderer.futon.core.util.ext.compressToPNG
 import io.github.landwarderer.futon.core.util.ext.ensureRamAtLeast
 import io.github.landwarderer.futon.core.util.ext.ensureSuccess
 import io.github.landwarderer.futon.core.util.ext.getCompletionResultOrNull
@@ -195,7 +194,9 @@ class PageLoader @Inject constructor(
 
 	@CheckResult
 	suspend fun convertBimap(uri: Uri): Uri = convertLock.withLock {
-		if (uri.isZipUri()) {
+		val key = uri.toString()
+		cache[key]?.let { return it.toUri() }
+		val image = if (uri.isZipUri()) {
 			runInterruptible(Dispatchers.IO) {
 				ZipFile(uri.schemeSpecificPart).use { zip ->
 					val entry = zip.getEntry(uri.fragment)
@@ -204,18 +205,16 @@ class PageLoader @Inject constructor(
 						BitmapDecoderCompat.decode(it, MimeTypes.getMimeTypeFromExtension(entry.name))
 					}
 				}
-			}.use { image ->
-				cache.set(uri.toString(), image).toUri()
 			}
 		} else {
 			val file = uri.toFile()
 			runInterruptible(Dispatchers.IO) {
 				context.ensureRamAtLeast(BitmapDecoderCompat.estimateDecodedSize(file))
 				BitmapDecoderCompat.decode(file)
-			}.use { image ->
-				image.compressToPNG(file)
 			}
-			uri
+		}
+		image.use {
+			cache.set(key, it).toUri()
 		}
 	}
 
