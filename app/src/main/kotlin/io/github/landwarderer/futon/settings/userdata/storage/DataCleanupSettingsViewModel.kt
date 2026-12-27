@@ -20,7 +20,10 @@ import io.github.landwarderer.futon.core.ui.util.ReversibleAction
 import io.github.landwarderer.futon.core.util.ext.MutableEventFlow
 import io.github.landwarderer.futon.core.util.ext.call
 import io.github.landwarderer.futon.local.data.CacheDir
+import io.github.landwarderer.futon.local.data.FaviconCache
+import io.github.landwarderer.futon.local.data.LocalStorageCache
 import io.github.landwarderer.futon.local.data.LocalStorageManager
+import io.github.landwarderer.futon.local.data.PageCache
 import io.github.landwarderer.futon.local.domain.DeleteReadChaptersUseCase
 import io.github.landwarderer.futon.search.domain.MangaSearchRepository
 import io.github.landwarderer.futon.tracker.domain.TrackingRepository
@@ -40,6 +43,8 @@ class DataCleanupSettingsViewModel @Inject constructor(
     private val deleteReadChaptersUseCase: DeleteReadChaptersUseCase,
     private val mangaDataRepositoryProvider: Provider<MangaDataRepository>,
     private val coil: ImageLoader,
+    @PageCache private val pagesCache: LocalStorageCache,
+    @FaviconCache private val faviconCache: LocalStorageCache,
 ) : BaseViewModel() {
 
     val onActionDone = MutableEventFlow<ReversibleAction>()
@@ -80,11 +85,17 @@ class DataCleanupSettingsViewModel @Inject constructor(
             try {
                 loadingKeys.update { it + key }
                 for (cache in caches) {
-                    storageManager.clearCache(cache)
-                    checkNotNull(cacheSizes[cache]).value = storageManager.computeCacheSize(cache)
-                    if (cache == CacheDir.THUMBS) {
-                        coil.memoryCache?.clear()
+                    when (cache) {
+                        CacheDir.PAGES -> pagesCache.clear()
+                        CacheDir.FAVICONS -> faviconCache.clear()
+                        CacheDir.THUMBS -> {
+                            val activeDir = coil.diskCache?.directory?.toFile()
+                            coil.diskCache?.clear()
+                            coil.memoryCache?.clear()
+                            storageManager.clearSecondaryCacheDirs(CacheDir.THUMBS, activeDir)
+                        }
                     }
+                    checkNotNull(cacheSizes[cache]).value = storageManager.computeCacheSize(cache)
                 }
             } finally {
                 loadingKeys.update { it - key }

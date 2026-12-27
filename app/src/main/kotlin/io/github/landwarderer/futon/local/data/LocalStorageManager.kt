@@ -59,6 +59,15 @@ class LocalStorageManager @Inject constructor(
 		getCacheDirs(cache.dir).sumOf { it.computeSize() }
 	}
 
+	suspend fun clearSecondaryCacheDirs(cache: CacheDir, activeDir: File?) = withContext(Dispatchers.IO) {
+		val activeCanonical = activeDir?.canonicalFile
+		for (dir in getCacheDirs(cache.dir)) {
+			if (dir.exists() && dir.canonicalFile != activeCanonical) {
+				dir.deleteRecursively()
+			}
+		}
+	}
+
 	suspend fun computeCacheSize() = withContext(Dispatchers.IO) {
 		getCacheDirs().sumOf { it.computeSize() }
 	}
@@ -69,10 +78,6 @@ class LocalStorageManager @Inject constructor(
 
 	suspend fun computeAvailableSize() = runInterruptible(Dispatchers.IO) {
 		getConfiguredStorageDirs().mapToSet { it.freeSpace }.sum()
-	}
-
-	suspend fun clearCache(cache: CacheDir) = runInterruptible(Dispatchers.IO) {
-		getCacheDirs(cache.dir).forEach { it.deleteRecursively() }
 	}
 
 	suspend fun getReadableDirs(): List<File> = runInterruptible(Dispatchers.IO) {
