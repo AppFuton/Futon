@@ -6,7 +6,6 @@ import android.view.View
 import androidx.fragment.app.viewModels
 import androidx.preference.ListPreference
 import androidx.preference.Preference
-import androidx.preference.TwoStatePreference
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.landwarderer.futon.R
 import io.github.landwarderer.futon.core.nav.router
@@ -27,6 +26,11 @@ class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
 
 	override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
 		addPreferencesFromResource(R.xml.pref_sources)
+        for (key in listOf(AppSettings.KEY_HANDLE_LINKS, AppSettings.KEY_LINKS_ENABLED_ONLY)) {
+            findPreference<LinkSwitchPreference>(key)?.onInfoClick = {
+                LinkInfoDialog.forSetting(key).show(childFragmentManager, key)
+            }
+        }
 		findPreference<ListPreference>(AppSettings.KEY_SOURCES_ORDER)?.run {
 			entryValues = SourcesSortOrder.entries.names()
 			entries = SourcesSortOrder.entries.map { context.getString(it.titleResId) }.toTypedArray()
@@ -58,11 +62,6 @@ class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
 				}
 			}
 		}
-		findPreference<TwoStatePreference>(AppSettings.KEY_HANDLE_LINKS)?.let { pref ->
-			viewModel.isLinksEnabled.observe(viewLifecycleOwner) {
-				pref.isChecked = it
-			}
-		}
 		updateEnableAllDependencies()
 		settings.subscribe(this)
 	}
@@ -80,11 +79,6 @@ class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
 
 		AppSettings.KEY_EXTENSION_DOWNLOADER -> {
 			router.openExtensionDownloader()
-			true
-		}
-
-		AppSettings.KEY_HANDLE_LINKS -> {
-			viewModel.setLinksEnabled((preference as TwoStatePreference).isChecked)
 			true
 		}
 

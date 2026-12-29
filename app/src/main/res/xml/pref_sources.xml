@@ -63,10 +63,24 @@
         android:title="@string/mirror_switching"
         app:allowDividerAbove="true" />
 
-    <SwitchPreferenceCompat
+    <io.github.landwarderer.futon.settings.sources.LinkSwitchPreference
+        app:singleLineTitle="false"
         android:key="handle_links"
-        android:persistent="false"
-        android:summary="@string/handle_links_summary"
+        android:defaultValue="true"
+        android:summary="@string/links_browser_summary"
         android:title="@string/handle_links" />
+
+    <io.github.landwarderer.futon.settings.sources.LinkSwitchPreference
+        app:singleLineTitle="false"
+        android:dependency="handle_links"
+        android:key="links_enabled_only"
+        android:defaultValue="true"
+        android:title="@string/links_enabled_only" />
+
+    <PreferenceScreen
+        android:dependency="handle_links"
+        android:fragment="io.github.landwarderer.futon.settings.sources.SupportedLinksFragment"
+        android:key="supported_links"
+        android:title="@string/manage_supported_links" />
 
 </androidx.preference.PreferenceScreen>

@@ -141,6 +141,8 @@ android {
 		}
 	}
 }
+configurations { linkParsers }
+
 dependencies {
 	def parsersVersion = libs.versions.parsers.get()
 	if (System.properties.containsKey('parsersVersionOverride')) {
@@ -149,7 +151,9 @@ dependencies {
 		parsersVersion = System.getProperty('parsersVersionOverride')
 	}
 	//noinspection UseTomlInstead
-	implementation("com.github.clquwu:kotatsu-parsers-redo:$parsersVersion") {
+	def parserArtifact = "com.github.clquwu:kotatsu-parsers-redo:$parsersVersion"
+    linkParsers parserArtifact
+    implementation(parserArtifact) {
 		exclude group: 'org.json', module: 'json'
 	}
 
@@ -290,4 +294,32 @@ sentry {
 	// Disable telemetry and dependency reporting that cause non-deterministic builds
 	includeDependenciesReport = false
 	telemetry = false
+}
+
+abstract class GenerateLinks extends DefaultTask {
+    @Classpath abstract ConfigurableFileCollection getParsers()
+    @InputFile @PathSensitive(PathSensitivity.RELATIVE) abstract RegularFileProperty getGenerator()
+    @OutputFile abstract RegularFileProperty getManifestFile()
+    @OutputDirectory abstract DirectoryProperty getInventory()
+    @javax.inject.Inject abstract ExecOperations getExecOperations()
+
+    @TaskAction
+    void generate() {
+        def arguments = [new File(System.getProperty('java.home'), 'bin/java'), '-cp', parsers.asPath,
+                         generator.get().asFile,
+                         inventory.get().asFile, manifestFile.get().asFile]
+        execOperations.exec { commandLine arguments }
+    }
+}
+
+def generateLinks = tasks.register('generateLinks', GenerateLinks) {
+    parsers.from(configurations.linkParsers)
+    generator.set(layout.projectDirectory.file('tools/LinkInventory.java'))
+    manifestFile.set(layout.buildDirectory.file('generated/links/AndroidManifest.xml'))
+    inventory.set(layout.buildDirectory.dir('generated/links/assets'))
+}
+
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    variant.sources.manifests.addGeneratedManifestFile(generateLinks, { it.manifestFile })
+    variant.sources.assets.addGeneratedSourceDirectory(generateLinks, { it.inventory })
 }

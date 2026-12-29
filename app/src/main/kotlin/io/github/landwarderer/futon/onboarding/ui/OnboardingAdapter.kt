@@ -19,6 +19,7 @@ import io.github.landwarderer.futon.core.util.ext.getThemeColor
 import io.github.landwarderer.futon.core.util.ext.resolveDp
 import io.github.landwarderer.futon.databinding.ItemOnboardingPageBinding
 import io.github.landwarderer.futon.filter.ui.model.FilterProperty
+import io.github.landwarderer.futon.links.bindSupportedLinksCard
 import io.github.landwarderer.futon.onboarding.model.OnboardingPage
 import org.koitharu.kotatsu.parsers.model.ContentType
 import java.util.Locale
@@ -160,6 +161,7 @@ class OnboardingAdapter(
 		}
 
 		private fun bindSetupListeners() {
+            binding.supportedLinks.bindSupportedLinksCard()
 			binding.chipBackup.setOnClickListener { onBackupClick() }
 			binding.chipSync.setOnClickListener { onSyncClick() }
 			binding.chipDirectories.setOnClickListener { onDirectoriesClick() }
