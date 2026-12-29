@@ -359,6 +359,13 @@
                             app:chipIcon="@drawable/ic_storage" />
                     </com.google.android.material.chip.ChipGroup>
 
+                    <include
+                        android:id="@+id/supportedLinks"
+                        layout="@layout/header_supported_links"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp" />
+
                     <com.google.android.material.divider.MaterialDivider
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

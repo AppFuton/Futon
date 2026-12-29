@@ -1,0 +1,20 @@
+<resources>
+    <string name="links_browser_summary">Open approved links from your browser. Share → Futon works independently.</string>
+    <string name="links_enabled_only">Only handle browser links for enabled sources</string>
+    <string name="manage_supported_links">Manage supported links</string>
+    <string name="links_open_settings">Open Android settings</string>
+    <string name="links_explainer_title">Open manga links in Futon</string>
+    <string name="links_guidance">Browser links are available for MangaDex and Webtoons. Choose the addresses you want to open in Futon. Tap <b>Open Android settings</b> below.\n\n<b>Android (Pixel)</b>\nTurn on <b>Open supported links</b>, tap <b>Add link</b> and select the sites you want.\n\n<b>Samsung One UI</b>\nUnder <b>Set as default</b>, turn on <b>Open supported links</b>. Tap <b>Supported web addresses</b> and turn on each site you want.</string>
+    <string name="links_legacy_guidance">When Android asks how to open a supported manga link, choose <b>Futon</b>. Select <b>Always</b> to remember your choice.</string>
+    <string name="links_share_guidance">For any supported source, use <b>Share → Futon</b>. Sharing works even when <b>Handle links</b> is off or the source is disabled. No website approval is needed.</string>
+    <string name="links_search">Search sources or domains</string>
+    <string name="links_disabled_filter">Show disabled sources</string>
+    <string name="links_approved">Approved</string>
+    <string name="links_approval_needed">Approval needed</string>
+    <string name="links_share_only">Sharing only</string>
+    <string name="links_unavailable">Approval status unavailable</string>
+    <string name="links_system_disabled">Opening supported links is off in Android</string>
+    <string name="link_unavailable">Could not open this manga. Check the link, source settings and connection.</string>
+    <string name="link_setting_info">About %1$s</string>
+    <string name="links_enabled_only_explanation">This setting applies to MangaDex and Webtoons.\n\n<b>On</b> — Futon offers to open a website when at least one of its sources is enabled.\n\n<b>Off</b> — Futon offers to open both websites even if their sources are disabled.\n\nAndroid may list all supported websites in Settings, even when Futon only handles some of them. You choose which websites to approve there.\n\nFuton can still open links it receives through <b>Share → Futon</b> without enabling the source. Content filters still apply.</string>
+</resources>

@@ -14,6 +14,7 @@ import io.github.landwarderer.futon.core.db.MangaDatabase
 import io.github.landwarderer.futon.core.os.AppValidator
 import io.github.landwarderer.futon.core.prefs.AppSettings
 import io.github.landwarderer.futon.core.util.ext.processLifecycleScope
+import io.github.landwarderer.futon.links.LinkCatalog
 import io.github.landwarderer.futon.local.data.LocalStorageChanges
 import io.github.landwarderer.futon.local.data.index.LocalMangaIndex
 import io.github.landwarderer.futon.local.domain.model.LocalManga
@@ -45,6 +46,9 @@ open class BaseApp : Application(), Configuration.Provider {
 
 	@Inject
 	lateinit var settings: AppSettings
+
+    @Inject
+    lateinit var linkCatalog: Provider<LinkCatalog>
 
 	@Inject
 	lateinit var workerFactory: HiltWorkerFactory
@@ -82,6 +86,10 @@ open class BaseApp : Application(), Configuration.Provider {
 		}
 		setupActivityLifecycleCallbacks()
 		mihonExtensionManager.initialize()
+        settings.migrateLinkSetting(LinkCatalog.wasEnabled(this))
+        processLifecycleScope.launch(Dispatchers.IO) {
+            linkCatalog.get().synchronize()
+        }
 		processLifecycleScope.launch(Dispatchers.IO) {
 			setupDatabaseObservers()
 			localStorageChanges.collect(localMangaIndexProvider.get())

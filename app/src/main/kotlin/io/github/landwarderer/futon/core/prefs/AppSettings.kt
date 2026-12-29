@@ -461,6 +461,16 @@ class AppSettings internal constructor(
 		get() = prefs.getBoolean(KEY_MODE_SWITCHER_SPOTLIGHT_SHOWN, false)
 		set(value) = prefs.edit { putBoolean(KEY_MODE_SWITCHER_SPOTLIGHT_SHOWN, value) }
 
+    val handleLinks: Boolean
+        get() = prefs.getBoolean(KEY_HANDLE_LINKS, true)
+
+    val linksEnabledOnly: Boolean
+        get() = prefs.getBoolean(KEY_LINKS_ENABLED_ONLY, true)
+
+    fun migrateLinkSetting(wasEnabled: Boolean) {
+        if (!prefs.contains(KEY_HANDLE_LINKS)) prefs.edit { putBoolean(KEY_HANDLE_LINKS, wasEnabled) }
+    }
+
 	var isAllSourcesEnabled: Boolean
 		get() = prefs.getBoolean(KEY_SOURCES_ENABLED_ALL, false)
 		set(value) = prefs.edit { putBoolean(KEY_SOURCES_ENABLED_ALL, value) }
@@ -1171,6 +1181,7 @@ class AppSettings internal constructor(
 		const val KEY_PROXY_TEST = "proxy_test"
 		const val KEY_OPEN_BROWSER = "open_browser"
 		const val KEY_HANDLE_LINKS = "handle_links"
+        const val KEY_LINKS_ENABLED_ONLY = "links_enabled_only"
 		const val KEY_BACKUP_TG = "backup_periodic_tg"
 		const val KEY_BACKUP_TG_OPEN = "backup_periodic_tg_open"
 		const val KEY_BACKUP_TG_TEST = "backup_periodic_tg_test"
